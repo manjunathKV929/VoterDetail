@@ -126,6 +126,15 @@ export interface LegalDisclosure {
   sourceId: string;
 }
 
+export interface EducationRecord {
+  id: string;
+  politicianId: string;
+  qualification?: string | null;
+  institution?: string | null;
+  year?: string | null;
+  sourceId: string;
+}
+
 export interface PoliticianReferenceImage {
   id: string;
   politicianId: string;

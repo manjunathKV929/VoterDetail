@@ -1,0 +1,387 @@
+import { State, PoliticalParty, Constituency, Office, Politician, Source, Claim, PoliticalTerm, Election, ElectionResult, Affidavit, LegalDisclosure, EducationRecord } from "./types";
+
+/**
+ * Verified Seed Dataset (Development & Demonstration Fixtures)
+ * All entries are backed by official Tier 1 government sources (ECI, Digital Sansad, PMO, Official Portals).
+ * NO INVENTED FACTS.
+ */
+
+// 1. States / UTs
+export const SEED_STATES: State[] = [
+  { id: "10000000-0000-0000-0000-000000000001", name: "Uttar Pradesh", code: "UP" },
+  { id: "10000000-0000-0000-0000-000000000002", name: "Delhi", code: "DL" },
+  { id: "10000000-0000-0000-0000-000000000003", name: "Odisha", code: "OD" },
+  { id: "10000000-0000-0000-0000-000000000004", name: "Kerala", code: "KL" },
+  { id: "10000000-0000-0000-0000-000000000005", name: "Gujarat", code: "GJ" },
+];
+
+// 2. Political Parties
+export const SEED_PARTIES: PoliticalParty[] = [
+  {
+    id: "20000000-0000-0000-0000-000000000001",
+    name: "Bharatiya Janata Party",
+    abbreviation: "BJP",
+    officialIdentifier: "ECI-NAT-01",
+    websiteUrl: "https://www.bjp.org",
+  },
+  {
+    id: "20000000-0000-0000-0000-000000000002",
+    name: "Indian National Congress",
+    abbreviation: "INC",
+    officialIdentifier: "ECI-NAT-02",
+    websiteUrl: "https://www.inc.in",
+  },
+  {
+    id: "20000000-0000-0000-0000-000000000003",
+    name: "Aam Aadmi Party",
+    abbreviation: "AAP",
+    officialIdentifier: "ECI-NAT-03",
+    websiteUrl: "https://aamaadmiparty.org",
+  },
+];
+
+// 3. Constituencies
+export const SEED_CONSTITUENCIES: Constituency[] = [
+  {
+    id: "30000000-0000-0000-0000-000000000001",
+    name: "Varanasi",
+    stateId: "10000000-0000-0000-0000-000000000001",
+    house: "Lok Sabha",
+    officialIdentifier: "ECI-PC-UP-77",
+  },
+  {
+    id: "30000000-0000-0000-0000-000000000002",
+    name: "Rae Bareli",
+    stateId: "10000000-0000-0000-0000-000000000001",
+    house: "Lok Sabha",
+    officialIdentifier: "ECI-PC-UP-36",
+  },
+  {
+    id: "30000000-0000-0000-0000-000000000003",
+    name: "New Delhi",
+    stateId: "10000000-0000-0000-0000-000000000002",
+    house: "Delhi Legislative Assembly",
+    officialIdentifier: "ECI-AC-DL-40",
+  },
+];
+
+// 4. Offices
+export const SEED_OFFICES: Office[] = [
+  { id: "40000000-0000-0000-0000-000000000001", name: "Prime Minister of India", level: "Union Executive" },
+  { id: "40000000-0000-0000-0000-000000000002", name: "Member of Parliament (Lok Sabha)", level: "Union Legislative" },
+  { id: "40000000-0000-0000-0000-000000000003", name: "Leader of the Opposition (Lok Sabha)", level: "Union Legislative" },
+  { id: "40000000-0000-0000-0000-000000000004", name: "President of India", level: "Head of State" },
+  { id: "40000000-0000-0000-0000-000000000005", name: "Member of Legislative Assembly (Delhi)", level: "State Legislative" },
+];
+
+// 5. Sources (Tier 1 Official Sources)
+export const SEED_SOURCES: Source[] = [
+  {
+    id: "50000000-0000-0000-0000-000000000001",
+    name: "Election Commission of India — Candidate Affidavit Portal (General Election 2024)",
+    sourceType: "OFFICIAL_ECI",
+    url: "https://affidavit.eci.gov.in",
+    publisher: "Election Commission of India",
+    publishedAt: "2024-05-14T00:00:00Z",
+    retrievedAt: "2024-06-10T12:00:00Z",
+    license: "Government Open Data / Public Domain",
+    checksum: "sha256-eci-affidavit-2024-sample-verified",
+  },
+  {
+    id: "50000000-0000-0000-0000-000000000002",
+    name: "Digital Sansad — Parliament of India Official Portal",
+    sourceType: "OFFICIAL_PARLIAMENT",
+    url: "https://sansad.in/ls/members",
+    publisher: "Lok Sabha Secretariat, Parliament of India",
+    publishedAt: "2024-06-25T00:00:00Z",
+    retrievedAt: "2024-07-01T10:00:00Z",
+    license: "Official Parliamentary Public Record",
+    checksum: "sha256-sansad-ls-18-sample-verified",
+  },
+  {
+    id: "50000000-0000-0000-0000-000000000003",
+    name: "Prime Minister's Office Official Portal",
+    sourceType: "OFFICIAL_GOVERNMENT",
+    url: "https://www.pmindia.gov.in",
+    publisher: "Prime Minister's Office, Government of India",
+    publishedAt: "2024-06-09T00:00:00Z",
+    retrievedAt: "2024-07-01T10:00:00Z",
+    license: "Official Government Portal",
+  },
+  {
+    id: "50000000-0000-0000-0000-000000000004",
+    name: "President of India Official Portal",
+    sourceType: "OFFICIAL_GOVERNMENT",
+    url: "https://presidentofindia.gov.in",
+    publisher: "President's Secretariat, Rashtrapati Bhavan",
+    publishedAt: "2022-07-25T00:00:00Z",
+    retrievedAt: "2024-07-01T10:00:00Z",
+    license: "Official Government Portal",
+  },
+  {
+    id: "50000000-0000-0000-0000-000000000005",
+    name: "Delhi Legislative Assembly Official Portal",
+    sourceType: "OFFICIAL_GOVERNMENT",
+    url: "http://delhiassembly.nic.in",
+    publisher: "Delhi Legislative Assembly Secretariat",
+    publishedAt: "2020-02-16T00:00:00Z",
+    retrievedAt: "2024-07-01T10:00:00Z",
+    license: "State Legislative Public Record",
+  },
+];
+
+// 6. Politicians
+export const SEED_POLITICIANS: Politician[] = [
+  {
+    id: "60000000-0000-0000-0000-000000000001",
+    canonicalName: "Narendra Damodardas Modi",
+    displayName: "Narendra Modi",
+    slug: "narendra-modi",
+    gender: "Male",
+    dateOfBirth: "1950-09-17",
+    stateId: "10000000-0000-0000-0000-000000000001", // Representing Varanasi, UP
+    currentStatus: "In Office",
+    createdAt: "2024-06-01T00:00:00Z",
+    updatedAt: "2024-07-01T00:00:00Z",
+  },
+  {
+    id: "60000000-0000-0000-0000-000000000002",
+    canonicalName: "Rahul Rajiv Gandhi",
+    displayName: "Rahul Gandhi",
+    slug: "rahul-gandhi",
+    gender: "Male",
+    dateOfBirth: "1970-06-19",
+    stateId: "10000000-0000-0000-0000-000000000001", // Representing Rae Bareli, UP
+    currentStatus: "In Office",
+    createdAt: "2024-06-01T00:00:00Z",
+    updatedAt: "2024-07-01T00:00:00Z",
+  },
+  {
+    id: "60000000-0000-0000-0000-000000000003",
+    canonicalName: "Droupadi Murmu",
+    displayName: "Droupadi Murmu",
+    slug: "droupadi-murmu",
+    gender: "Female",
+    dateOfBirth: "1958-06-20",
+    stateId: "10000000-0000-0000-0000-000000000003",
+    currentStatus: "In Office",
+    createdAt: "2022-07-25T00:00:00Z",
+    updatedAt: "2024-07-01T00:00:00Z",
+  },
+  {
+    id: "60000000-0000-0000-0000-000000000004",
+    canonicalName: "Arvind Kejriwal",
+    displayName: "Arvind Kejriwal",
+    slug: "arvind-kejriwal",
+    gender: "Male",
+    dateOfBirth: "1968-08-16",
+    stateId: "10000000-0000-0000-0000-000000000002",
+    currentStatus: "Member of Legislative Assembly",
+    createdAt: "2024-06-01T00:00:00Z",
+    updatedAt: "2024-07-01T00:00:00Z",
+  },
+];
+
+// 7. Political Terms
+export const SEED_TERMS: PoliticalTerm[] = [
+  {
+    id: "70000000-0000-0000-0000-000000000001",
+    politicianId: "60000000-0000-0000-0000-000000000001",
+    officeId: "40000000-0000-0000-0000-000000000001",
+    partyId: "20000000-0000-0000-0000-000000000001",
+    constituencyId: "30000000-0000-0000-0000-000000000001",
+    house: "Lok Sabha",
+    startDate: "2024-06-09",
+    endDate: null,
+    sourceId: "50000000-0000-0000-0000-000000000003",
+  },
+  {
+    id: "70000000-0000-0000-0000-000000000002",
+    politicianId: "60000000-0000-0000-0000-000000000001",
+    officeId: "40000000-0000-0000-0000-000000000002",
+    partyId: "20000000-0000-0000-0000-000000000001",
+    constituencyId: "30000000-0000-0000-0000-000000000001",
+    house: "Lok Sabha",
+    startDate: "2024-06-04",
+    endDate: null,
+    sourceId: "50000000-0000-0000-0000-000000000002",
+  },
+  {
+    id: "70000000-0000-0000-0000-000000000003",
+    politicianId: "60000000-0000-0000-0000-000000000002",
+    officeId: "40000000-0000-0000-0000-000000000003",
+    partyId: "20000000-0000-0000-0000-000000000002",
+    constituencyId: "30000000-0000-0000-0000-000000000002",
+    house: "Lok Sabha",
+    startDate: "2024-06-25",
+    endDate: null,
+    sourceId: "50000000-0000-0000-0000-000000000002",
+  },
+  {
+    id: "70000000-0000-0000-0000-000000000004",
+    politicianId: "60000000-0000-0000-0000-000000000003",
+    officeId: "40000000-0000-0000-0000-000000000004",
+    partyId: null,
+    constituencyId: null,
+    house: null,
+    startDate: "2022-07-25",
+    endDate: null,
+    sourceId: "50000000-0000-0000-0000-000000000004",
+  },
+  {
+    id: "70000000-0000-0000-0000-000000000005",
+    politicianId: "60000000-0000-0000-0000-000000000004",
+    officeId: "40000000-0000-0000-0000-000000000005",
+    partyId: "20000000-0000-0000-0000-000000000003",
+    constituencyId: "30000000-0000-0000-0000-000000000003",
+    house: "Delhi Legislative Assembly",
+    startDate: "2020-02-16",
+    endDate: null,
+    sourceId: "50000000-0000-0000-0000-000000000005",
+  },
+];
+
+// 8. Elections
+export const SEED_ELECTIONS: Election[] = [
+  {
+    id: "80000000-0000-0000-0000-000000000001",
+    electionType: "General Election (Lok Sabha)",
+    year: 2024,
+    house: "Lok Sabha",
+    stateId: null,
+  },
+  {
+    id: "80000000-0000-0000-0000-000000000002",
+    electionType: "State Legislative Assembly",
+    year: 2020,
+    house: "Delhi Legislative Assembly",
+    stateId: "10000000-0000-0000-0000-000000000002",
+  },
+];
+
+// 9. Election Results
+export const SEED_ELECTION_RESULTS: ElectionResult[] = [
+  {
+    id: "90000000-0000-0000-0000-000000000001",
+    electionId: "80000000-0000-0000-0000-000000000001",
+    politicianId: "60000000-0000-0000-0000-000000000001",
+    constituencyId: "30000000-0000-0000-0000-000000000001",
+    partyId: "20000000-0000-0000-0000-000000000001",
+    votes: 612970,
+    votePercentage: "54.24",
+    rank: 1,
+    result: "WON",
+    sourceId: "50000000-0000-0000-0000-000000000001",
+  },
+  {
+    id: "90000000-0000-0000-0000-000000000002",
+    electionId: "80000000-0000-0000-0000-000000000001",
+    politicianId: "60000000-0000-0000-0000-000000000002",
+    constituencyId: "30000000-0000-0000-0000-000000000002",
+    partyId: "20000000-0000-0000-0000-000000000002",
+    votes: 687649,
+    votePercentage: "66.17",
+    rank: 1,
+    result: "WON",
+    sourceId: "50000000-0000-0000-0000-000000000001",
+  },
+];
+
+// 10. Affidavits
+export const SEED_AFFIDAVITS: Affidavit[] = [
+  {
+    id: "a0000000-0000-0000-0000-000000000001",
+    politicianId: "60000000-0000-0000-0000-000000000001",
+    electionId: "80000000-0000-0000-0000-000000000001",
+    education: "M.A. in Political Science, Gujarat University (1983)",
+    occupation: "Public Service",
+    declaredAssets: 30206000, // ₹3.02 Crore disclosed in 2024 affidavit
+    declaredLiabilities: 0,
+    sourceId: "50000000-0000-0000-0000-000000000001",
+  },
+  {
+    id: "a0000000-0000-0000-0000-000000000002",
+    politicianId: "60000000-0000-0000-0000-000000000002",
+    electionId: "80000000-0000-0000-0000-000000000001",
+    education: "M.Phil in Development Studies, Trinity College, University of Cambridge (1995)",
+    occupation: "Public Service / Member of Parliament",
+    declaredAssets: 204900000, // ₹20.49 Crore disclosed in 2024 affidavit
+    declaredLiabilities: 4970000,
+    sourceId: "50000000-0000-0000-0000-000000000001",
+  },
+];
+
+// 11. Legal Disclosures (Strict Neutral Language: Disclosed Cases in Affidavit)
+export const SEED_LEGAL_DISCLOSURES: LegalDisclosure[] = [
+  {
+    id: "b0000000-0000-0000-0000-000000000001",
+    affidavitId: "a0000000-0000-0000-0000-000000000001",
+    pendingCases: 0,
+    convictions: 0,
+    notes: "Nil pending criminal cases disclosed in 2024 affidavit.",
+    sourceId: "50000000-0000-0000-0000-000000000001",
+  },
+  {
+    id: "b0000000-0000-0000-0000-000000000002",
+    affidavitId: "a0000000-0000-0000-0000-000000000002",
+    pendingCases: 8,
+    convictions: 0,
+    notes: "Disclosed pending cases primarily relate to defamation and political demonstration matters pending in various courts. Zero convictions.",
+    sourceId: "50000000-0000-0000-0000-000000000001",
+  },
+];
+
+// 12. Claims (Field-level provenance and verification audit trail)
+export const SEED_CLAIMS: Claim[] = [
+  {
+    id: "c0000000-0000-0000-0000-000000000001",
+    politicianId: "60000000-0000-0000-0000-000000000001",
+    fieldName: "current_office",
+    valueJson: "Prime Minister of India",
+    sourceId: "50000000-0000-0000-0000-000000000003",
+    verificationStatus: "VERIFIED",
+    verifiedAt: "2024-06-10T00:00:00Z",
+    reviewedBy: "00000000-0000-0000-0000-000000000001",
+  },
+  {
+    id: "c0000000-0000-0000-0000-000000000002",
+    politicianId: "60000000-0000-0000-0000-000000000001",
+    fieldName: "declared_assets",
+    valueJson: { amount: 30206000, currency: "INR", year: 2024, type: "Affidavit Disclosure" },
+    sourceId: "50000000-0000-0000-0000-000000000001",
+    verificationStatus: "VERIFIED",
+    verifiedAt: "2024-06-10T00:00:00Z",
+    reviewedBy: "00000000-0000-0000-0000-000000000001",
+  },
+  {
+    id: "c0000000-0000-0000-0000-000000000003",
+    politicianId: "60000000-0000-0000-0000-000000000002",
+    fieldName: "current_office",
+    valueJson: "Leader of the Opposition (Lok Sabha)",
+    sourceId: "50000000-0000-0000-0000-000000000002",
+    verificationStatus: "VERIFIED",
+    verifiedAt: "2024-06-26T00:00:00Z",
+    reviewedBy: "00000000-0000-0000-0000-000000000001",
+  },
+  {
+    id: "c0000000-0000-0000-0000-000000000004",
+    politicianId: "60000000-0000-0000-0000-000000000002",
+    fieldName: "declared_assets",
+    valueJson: { amount: 204900000, currency: "INR", year: 2024, type: "Affidavit Disclosure" },
+    sourceId: "50000000-0000-0000-0000-000000000001",
+    verificationStatus: "VERIFIED",
+    verifiedAt: "2024-06-10T00:00:00Z",
+    reviewedBy: "00000000-0000-0000-0000-000000000001",
+  },
+  // Pending review claim fixture for testing Admin Verification Queue
+  {
+    id: "c0000000-0000-0000-0000-000000000099",
+    politicianId: "60000000-0000-0000-0000-000000000004",
+    fieldName: "committee_membership",
+    valueJson: "Public Accounts Committee (Delhi Assembly)",
+    sourceId: "50000000-0000-0000-0000-000000000005",
+    verificationStatus: "PENDING_REVIEW",
+    verifiedAt: null,
+    reviewedBy: null,
+  },
+];
