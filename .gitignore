@@ -1,0 +1,62 @@
+# Dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# Testing and Coverage
+coverage/
+
+# Next.js build output
+.next/
+out/
+build/
+dist/
+
+# Environment Variables
+.env
+.env*.local
+.env.development
+.env.test
+.env.production
+!.env.example
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.log
+
+# Editor and OS
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.DS_Store
+Thumbs.db
+
+# Uploads & temporary image cache
+uploads/
+tmp/
+temp/
+AI_RULES.md
+API_SPEC.md
+CONTRIBUTING.md
+DATABASE_SCHEMA.md
+DESIGN.md
+MEMORY.md
+NETWORK_PROTOCOL.md
+PHASES.md
+PRD.md
+README.md
+ROADMAP.md
+RULES.md
+SECURITY_MODEL.md
+SYSTEM_ARCHITECTURE.md
+TEST_PLAN.md
+THREAT_MODEL.md
+
+*.tsbuildinfo

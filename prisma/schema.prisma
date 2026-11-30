@@ -1,0 +1,296 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model State {
+  id             String         @id @default(uuid()) @db.Uuid
+  name           String
+  code           String         @unique
+  politicians    Politician[]
+  constituencies Constituency[]
+  elections      Election[]
+
+  @@map("states")
+}
+
+model PoliticalParty {
+  id                 String            @id @default(uuid()) @db.Uuid
+  name               String
+  abbreviation       String?
+  officialIdentifier String?           @map("official_identifier")
+  websiteUrl         String?           @map("website_url")
+  terms              PoliticalTerm[]
+  electionResults    ElectionResult[]
+
+  @@map("political_parties")
+}
+
+model Constituency {
+  id                 String            @id @default(uuid()) @db.Uuid
+  name               String
+  stateId            String            @map("state_id") @db.Uuid
+  house              String
+  officialIdentifier String?           @map("official_identifier")
+  state              State             @relation(fields: [stateId], references: [id])
+  terms              PoliticalTerm[]
+  electionResults    ElectionResult[]
+
+  @@map("constituencies")
+}
+
+model Office {
+  id    String          @id @default(uuid()) @db.Uuid
+  name  String
+  level String
+  terms PoliticalTerm[]
+
+  @@map("offices")
+}
+
+model Politician {
+  id              String                    @id @default(uuid()) @db.Uuid
+  canonicalName   String                    @map("canonical_name")
+  displayName     String                    @map("display_name")
+  slug            String                    @unique
+  gender          String?
+  dateOfBirth     DateTime?                 @map("date_of_birth") @db.Date
+  stateId         String?                   @map("state_id") @db.Uuid
+  currentStatus   String?                   @map("current_status")
+  createdAt       DateTime                  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime                  @updatedAt @map("updated_at") @db.Timestamptz
+  state           State?                    @relation(fields: [stateId], references: [id])
+  terms           PoliticalTerm[]
+  electionResults ElectionResult[]
+  affidavits      Affidavit[]
+  educationRecords EducationRecord[]
+  claims          Claim[]
+  referenceImages PoliticianReferenceImage[]
+  matches         IdentificationResult[]
+
+  @@index([slug])
+  @@index([canonicalName])
+  @@index([displayName])
+  @@index([stateId])
+  @@map("politicians")
+}
+
+model PoliticalTerm {
+  id             String        @id @default(uuid()) @db.Uuid
+  politicianId   String        @map("politician_id") @db.Uuid
+  officeId       String?       @map("office_id") @db.Uuid
+  partyId        String?       @map("party_id") @db.Uuid
+  constituencyId String?       @map("constituency_id") @db.Uuid
+  house          String?
+  startDate      DateTime?     @map("start_date") @db.Date
+  endDate        DateTime?     @map("end_date") @db.Date
+  sourceId       String        @map("source_id") @db.Uuid
+  politician     Politician    @relation(fields: [politicianId], references: [id], onDelete: Cascade)
+  office         Office?       @relation(fields: [officeId], references: [id])
+  party          PoliticalParty? @relation(fields: [partyId], references: [id])
+  constituency   Constituency? @relation(fields: [constituencyId], references: [id])
+  source         Source        @relation(fields: [sourceId], references: [id])
+
+  @@index([politicianId])
+  @@index([officeId])
+  @@index([partyId])
+  @@map("political_terms")
+}
+
+model Election {
+  id              String           @id @default(uuid()) @db.Uuid
+  electionType    String           @map("election_type")
+  year            Int
+  house           String
+  stateId         String?          @map("state_id") @db.Uuid
+  state           State?           @relation(fields: [stateId], references: [id])
+  results         ElectionResult[]
+  affidavits      Affidavit[]
+
+  @@index([year])
+  @@index([electionType])
+  @@map("elections")
+}
+
+model ElectionResult {
+  id             String         @id @default(uuid()) @db.Uuid
+  electionId     String         @map("election_id") @db.Uuid
+  politicianId   String         @map("politician_id") @db.Uuid
+  constituencyId String?        @map("constituency_id") @db.Uuid
+  partyId        String?        @map("party_id") @db.Uuid
+  votes          BigInt?
+  votePercentage Decimal?       @map("vote_percentage") @db.Decimal(7, 4)
+  rank           Int?
+  result         String?
+  sourceId       String         @map("source_id") @db.Uuid
+  election       Election       @relation(fields: [electionId], references: [id], onDelete: Cascade)
+  politician     Politician     @relation(fields: [politicianId], references: [id], onDelete: Cascade)
+  constituency   Constituency?  @relation(fields: [constituencyId], references: [id])
+  party          PoliticalParty? @relation(fields: [partyId], references: [id])
+  source         Source         @relation(fields: [sourceId], references: [id])
+
+  @@index([electionId])
+  @@index([politicianId])
+  @@map("election_results")
+}
+
+model Source {
+  id                 String                     @id @default(uuid()) @db.Uuid
+  name               String
+  sourceType         String                     @map("source_type")
+  url                String
+  publisher          String?
+  publishedAt        DateTime?                  @map("published_at") @db.Timestamptz
+  retrievedAt        DateTime                   @default(now()) @map("retrieved_at") @db.Timestamptz
+  license            String?
+  checksum           String?
+  claims             Claim[]
+  politicalTerms     PoliticalTerm[]
+  electionResults    ElectionResult[]
+  affidavits         Affidavit[]
+  legalDisclosures   LegalDisclosure[]
+  educationRecords   EducationRecord[]
+  referenceImages    PoliticianReferenceImage[]
+
+  @@index([sourceType])
+  @@map("sources")
+}
+
+model Claim {
+  id                 String      @id @default(uuid()) @db.Uuid
+  politicianId       String      @map("politician_id") @db.Uuid
+  fieldName          String      @map("field_name")
+  valueJson          Json        @map("value_json")
+  sourceId           String      @map("source_id") @db.Uuid
+  verificationStatus String      @map("verification_status")
+  verifiedAt         DateTime?   @map("verified_at") @db.Timestamptz
+  reviewedBy         String?     @map("reviewed_by") @db.Uuid
+  politician         Politician  @relation(fields: [politicianId], references: [id], onDelete: Cascade)
+  source             Source      @relation(fields: [sourceId], references: [id])
+
+  @@index([politicianId])
+  @@index([verificationStatus])
+  @@map("claims")
+}
+
+model Affidavit {
+  id                 String            @id @default(uuid()) @db.Uuid
+  politicianId       String            @map("politician_id") @db.Uuid
+  electionId         String            @map("election_id") @db.Uuid
+  education          String?
+  occupation         String?
+  declaredAssets     Decimal?          @map("declared_assets") @db.Decimal(20, 2)
+  declaredLiabilities Decimal?         @map("declared_liabilities") @db.Decimal(20, 2)
+  sourceId           String            @map("source_id") @db.Uuid
+  politician         Politician        @relation(fields: [politicianId], references: [id], onDelete: Cascade)
+  election           Election          @relation(fields: [electionId], references: [id])
+  source             Source            @relation(fields: [sourceId], references: [id])
+  legalDisclosures   LegalDisclosure[]
+
+  @@index([politicianId])
+  @@index([electionId])
+  @@map("affidavits")
+}
+
+model LegalDisclosure {
+  id           String    @id @default(uuid()) @db.Uuid
+  affidavitId  String    @map("affidavit_id") @db.Uuid
+  pendingCases Int?      @map("pending_cases")
+  convictions  Int?
+  notes        String?
+  sourceId     String    @map("source_id") @db.Uuid
+  affidavit    Affidavit @relation(fields: [affidavitId], references: [id], onDelete: Cascade)
+  source       Source    @relation(fields: [sourceId], references: [id])
+
+  @@index([affidavitId])
+  @@map("legal_disclosures")
+}
+
+model EducationRecord {
+  id            String     @id @default(uuid()) @db.Uuid
+  politicianId  String     @map("politician_id") @db.Uuid
+  qualification String?
+  institution   String?
+  year          String?
+  sourceId      String     @map("source_id") @db.Uuid
+  politician    Politician @relation(fields: [politicianId], references: [id], onDelete: Cascade)
+  source        Source     @relation(fields: [sourceId], references: [id])
+
+  @@index([politicianId])
+  @@map("education_records")
+}
+
+model PoliticianReferenceImage {
+  id             String          @id @default(uuid()) @db.Uuid
+  politicianId   String          @map("politician_id") @db.Uuid
+  storageKey     String          @map("storage_key")
+  sourceId       String          @map("source_id") @db.Uuid
+  approved       Boolean         @default(false)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  politician     Politician      @relation(fields: [politicianId], references: [id], onDelete: Cascade)
+  source         Source          @relation(fields: [sourceId], references: [id])
+  faceEmbeddings FaceEmbedding[]
+
+  @@index([politicianId])
+  @@map("politician_reference_images")
+}
+
+model FaceEmbedding {
+  id               String                   @id @default(uuid()) @db.Uuid
+  referenceImageId String                   @map("reference_image_id") @db.Uuid
+  modelVersion     String                   @map("model_version")
+  embedding        String?                  @db.Text
+  createdAt        DateTime                 @default(now()) @map("created_at") @db.Timestamptz
+  referenceImage   PoliticianReferenceImage @relation(fields: [referenceImageId], references: [id], onDelete: Cascade)
+
+  @@index([referenceImageId])
+  @@map("face_embeddings")
+}
+
+model IdentificationJob {
+  id          String                 @id @default(uuid()) @db.Uuid
+  userId      String?                @map("user_id") @db.Uuid
+  status      String
+  expiresAt   DateTime               @map("expires_at") @db.Timestamptz
+  createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz
+  completedAt DateTime?              @map("completed_at") @db.Timestamptz
+  results     IdentificationResult[]
+
+  @@index([status])
+  @@map("identification_jobs")
+}
+
+model IdentificationResult {
+  id                    String            @id @default(uuid()) @db.Uuid
+  jobId                 String            @map("job_id") @db.Uuid
+  candidatePoliticianId String?           @map("candidate_politician_id") @db.Uuid
+  similarityScore       Decimal?          @map("similarity_score") @db.Decimal(8, 6)
+  resultStatus          String            @map("result_status")
+  createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  job                   IdentificationJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  politician            Politician?       @relation(fields: [candidatePoliticianId], references: [id])
+
+  @@index([jobId])
+  @@map("identification_results")
+}
+
+model AuditEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id") @db.Uuid
+  beforeJson Json?    @map("before_json")
+  afterJson  Json?    @map("after_json")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([action])
+  @@index([entityType])
+  @@index([entityId])
+  @@index([createdAt])
+  @@map("audit_events")
+}
