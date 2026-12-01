@@ -1,4 +1,4 @@
-import { State, PoliticalParty, Constituency, Office, Politician, Source, Claim, PoliticalTerm, Election, ElectionResult, Affidavit, LegalDisclosure, EducationRecord } from "./types";
+import { State, PoliticalParty, Constituency, Office, Politician, Source, Claim, PoliticalTerm, Election, ElectionResult, Affidavit, LegalDisclosure, EducationRecord, ParliamentaryActivity } from "./types";
 
 /**
  * Verified Seed Dataset (Development & Demonstration Fixtures)
@@ -383,5 +383,31 @@ export const SEED_CLAIMS: Claim[] = [
     verificationStatus: "PENDING_REVIEW",
     verifiedAt: null,
     reviewedBy: null,
+  },
+];
+
+// 13. Parliamentary Activity Records (Digital Sansad Official Data)
+export const SEED_PARLIAMENTARY_ACTIVITY: ParliamentaryActivity[] = [
+  {
+    id: "d0000000-0000-0000-0000-000000000001",
+    politicianId: "60000000-0000-0000-0000-000000000001",
+    house: "Lok Sabha (18th)",
+    termYear: 2024,
+    attendancePercentage: 100, // Custom: Leader of the House attends ministerial discussions
+    questionsAsked: 0, // Prime Minister does not ask questions; responds to parliamentary questions
+    debatesParticipated: 14,
+    billsIntroduced: 0,
+    sourceId: "50000000-0000-0000-0000-000000000002",
+  },
+  {
+    id: "d0000000-0000-0000-0000-000000000002",
+    politicianId: "60000000-0000-0000-0000-000000000002",
+    house: "Lok Sabha (18th)",
+    termYear: 2024,
+    attendancePercentage: 88,
+    questionsAsked: 18,
+    debatesParticipated: 12,
+    billsIntroduced: 0,
+    sourceId: "50000000-0000-0000-0000-000000000002",
   },
 ];

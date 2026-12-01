@@ -10,14 +10,18 @@ interface PoliticiansPageProps {
     state?: string;
     party?: string;
     house?: string;
+    constituency?: string;
+    office?: string;
   }>;
 }
 
 export default async function PoliticiansPage({ searchParams }: PoliticiansPageProps) {
-  const { q, state, party, house } = await searchParams;
-  const result = civicRepo.searchPoliticians({ q, state, party, house, limit: 50 });
+  const { q, state, party, house, constituency, office } = await searchParams;
+  const result = civicRepo.searchPoliticians({ q, state, party, house, constituency, office, limit: 50 });
   const states = civicRepo.getAllStates();
   const parties = civicRepo.getAllParties();
+  const constituencies = civicRepo.getAllConstituencies();
+  const offices = civicRepo.getAllOffices();
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -90,13 +94,75 @@ export default async function PoliticiansPage({ searchParams }: PoliticiansPageP
             </select>
           </div>
 
-          <div className="flex items-end">
+          <div>
+            <label htmlFor="constituency" className="block text-xs font-semibold uppercase tracking-wider text-slate-600">
+              Constituency
+            </label>
+            <select
+              id="constituency"
+              name="constituency"
+              defaultValue={constituency || ""}
+              className="mt-1 w-full rounded-md border border-slate-300 py-2 px-3 text-sm text-slate-900 focus:border-navy-700 focus:outline-none focus:ring-1 focus:ring-navy-700 bg-white"
+            >
+              <option value="">All Constituencies</option>
+              {constituencies.map((c) => (
+                <option key={c.id} value={c.name}>
+                  {c.name} ({c.house})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="office" className="block text-xs font-semibold uppercase tracking-wider text-slate-600">
+              Office
+            </label>
+            <select
+              id="office"
+              name="office"
+              defaultValue={office || ""}
+              className="mt-1 w-full rounded-md border border-slate-300 py-2 px-3 text-sm text-slate-900 focus:border-navy-700 focus:outline-none focus:ring-1 focus:ring-navy-700 bg-white"
+            >
+              <option value="">All Offices</option>
+              {offices.map((o) => (
+                <option key={o.id} value={o.name}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="house" className="block text-xs font-semibold uppercase tracking-wider text-slate-600">
+              House / Body
+            </label>
+            <select
+              id="house"
+              name="house"
+              defaultValue={house || ""}
+              className="mt-1 w-full rounded-md border border-slate-300 py-2 px-3 text-sm text-slate-900 focus:border-navy-700 focus:outline-none focus:ring-1 focus:ring-navy-700 bg-white"
+            >
+              <option value="">All Houses</option>
+              <option value="Lok Sabha">Lok Sabha</option>
+              <option value="Delhi Legislative Assembly">Delhi Legislative Assembly</option>
+            </select>
+          </div>
+
+          <div className="flex items-end gap-2 lg:col-span-2">
             <button
               type="submit"
-              className="w-full rounded-md bg-navy-900 py-2 px-4 text-sm font-semibold text-white shadow-sm hover:bg-navy-800 focus:outline-none focus:ring-2 focus:ring-navy-700 transition"
+              className="flex-1 rounded-md bg-navy-900 py-2 px-4 text-sm font-semibold text-white shadow-sm hover:bg-navy-800 focus:outline-none focus:ring-2 focus:ring-navy-700 transition"
             >
               Filter Records
             </button>
+            {(q || state || party || house || constituency || office) && (
+              <Link
+                href="/politicians"
+                className="rounded-md border border-slate-300 bg-white py-2 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
+              >
+                Reset
+              </Link>
+            )}
           </div>
         </div>
       </form>

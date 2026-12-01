@@ -10,12 +10,11 @@ import {
   ExternalLink,
   Award,
   Vote,
-  GraduationCap,
-  Scale,
   Clock,
   ArrowLeft,
-  AlertCircle,
 } from "lucide-react";
+import { PublicDisclosuresView } from "@/components/politician/PublicDisclosuresView";
+import { ParliamentRecordSection } from "@/components/politician/ParliamentRecordSection";
 
 export const dynamic = "force-dynamic";
 
@@ -32,20 +31,6 @@ export default async function PoliticianProfilePage({ params }: ProfilePageProps
   if (!profile) {
     notFound();
   }
-
-  // Formatting currency in Indian numbering system (Lakhs / Crores)
-  const formatINR = (val?: number | string | null) => {
-    if (val === undefined || val === null || val === "") return "Not disclosed in records";
-    const num = typeof val === "string" ? parseFloat(val) : val;
-    if (isNaN(num)) return "Not disclosed in records";
-    if (num >= 10000000) {
-      return `₹${(num / 10000000).toFixed(2)} Crore`;
-    }
-    if (num >= 100000) {
-      return `₹${(num / 100000).toFixed(2)} Lakh`;
-    }
-    return `₹${num.toLocaleString("en-IN")}`;
-  };
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -140,110 +125,11 @@ export default async function PoliticianProfilePage({ params }: ProfilePageProps
       <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-3">
         {/* Left Column: Disclosures & Elections */}
         <div className="space-y-8 lg:col-span-2">
-          {/* Public Disclosures / Affidavit Section */}
-          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-              <div className="flex items-center gap-2">
-                <Scale className="h-5 w-5 text-navy-900" />
-                <h2 className="text-lg font-bold text-navy-900">Sworn Public Disclosures</h2>
-              </div>
-              <span className="text-xs text-slate-500">Source: Official ECI Affidavits</span>
-            </div>
+          {/* Sworn Public Disclosures (Form 26 Affidavits) */}
+          <PublicDisclosuresView affidavits={profile.affidavits} />
 
-            <div className="mt-4 rounded-md border border-slate-100 bg-slate-50 p-3 text-xs text-slate-600">
-              <strong>Context Note:</strong> Assets and liabilities represent values sworn in candidate nomination affidavits
-              under the Representation of the People Act, 1951. Declared assets are not independent audited evaluations of net worth.
-            </div>
-
-            {profile.affidavits.length > 0 ? (
-              <div className="mt-6 space-y-6">
-                {profile.affidavits.map((affidavit) => (
-                  <div key={affidavit.id} className="space-y-4">
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <div className="rounded-lg border border-slate-200 bg-white p-4">
-                        <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                          Declared Assets
-                        </span>
-                        <div className="mt-1 text-2xl font-bold text-navy-900">
-                          {formatINR(affidavit.declaredAssets)}
-                        </div>
-                        <span className="text-[11px] text-slate-400">Election Year {affidavit.electionYear || 2024}</span>
-                      </div>
-
-                      <div className="rounded-lg border border-slate-200 bg-white p-4">
-                        <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                          Declared Liabilities
-                        </span>
-                        <div className="mt-1 text-2xl font-bold text-navy-900">
-                          {formatINR(affidavit.declaredLiabilities)}
-                        </div>
-                        <span className="text-[11px] text-slate-400">Election Year {affidavit.electionYear || 2024}</span>
-                      </div>
-                    </div>
-
-                    {/* Education disclosure */}
-                    {affidavit.education && (
-                      <div className="rounded-lg border border-slate-200 bg-white p-4">
-                        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                          <GraduationCap className="h-4 w-4 text-slate-400" />
-                          <span>Disclosed Educational Qualification</span>
-                        </div>
-                        <p className="mt-1.5 text-sm font-medium text-slate-800">{affidavit.education}</p>
-                      </div>
-                    )}
-
-                    {/* Legal Disclosures (Neutral terminology) */}
-                    {affidavit.disclosures && affidavit.disclosures.length > 0 && (
-                      <div className="rounded-lg border border-slate-200 bg-white p-4">
-                        <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                          Judicial & Criminal Case Disclosures (Affidavit Item 5)
-                        </span>
-
-                        <div className="mt-3 grid grid-cols-2 gap-4">
-                          <div className="rounded-md bg-slate-50 p-3">
-                            <span className="text-xs text-slate-500">Pending Cases Disclosed</span>
-                            <div className="text-xl font-bold text-navy-900">
-                              {affidavit.disclosures[0].pendingCases ?? 0}
-                            </div>
-                            <span className="text-[10px] text-slate-400">Matter pending trial/inquiry</span>
-                          </div>
-                          <div className="rounded-md bg-slate-50 p-3">
-                            <span className="text-xs text-slate-500">Convictions Disclosed</span>
-                            <div className="text-xl font-bold text-navy-900">
-                              {affidavit.disclosures[0].convictions ?? 0}
-                            </div>
-                            <span className="text-[10px] text-slate-400">Court convictions</span>
-                          </div>
-                        </div>
-
-                        {affidavit.disclosures[0].notes && (
-                          <p className="mt-3 text-xs leading-relaxed text-slate-600 bg-slate-50 p-2.5 rounded border border-slate-100">
-                            <strong>Affidavit Notes:</strong> {affidavit.disclosures[0].notes}
-                          </p>
-                        )}
-                      </div>
-                    )}
-
-                    {affidavit.sourceUrl && (
-                      <div className="text-right">
-                        <a
-                          href={affidavit.sourceUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-xs font-medium text-navy-800 hover:underline"
-                        >
-                          <span>View Official Affidavit Source ({affidavit.sourceName})</span>
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </a>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="mt-4 text-xs text-slate-500">No affidavit disclosures available in verified sources.</p>
-            )}
-          </section>
+          {/* Parliamentary & Legislative Activity */}
+          <ParliamentRecordSection records={profile.parliamentaryActivity} />
 
           {/* Election History Section */}
           <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">

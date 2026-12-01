@@ -14,6 +14,8 @@ export async function GET(request: NextRequest) {
     const state = searchParams.get("state") || undefined;
     const party = searchParams.get("party") || undefined;
     const house = searchParams.get("house") || undefined;
+    const constituency = searchParams.get("constituency") || undefined;
+    const office = searchParams.get("office") || undefined;
     const limit = searchParams.get("limit") ? parseInt(searchParams.get("limit")!, 10) : 20;
     const cursor = searchParams.get("cursor") || undefined;
 
@@ -22,6 +24,8 @@ export async function GET(request: NextRequest) {
       state,
       party,
       house,
+      constituency,
+      office,
       limit,
       cursor,
     });

@@ -12,6 +12,7 @@ import {
   PoliticalParty,
   Constituency,
   Office,
+  ParliamentaryActivity,
   AuditEvent,
   VerificationStatus,
 } from "./types";
@@ -28,6 +29,7 @@ import {
   SEED_AFFIDAVITS,
   SEED_LEGAL_DISCLOSURES,
   SEED_CLAIMS,
+  SEED_PARLIAMENTARY_ACTIVITY,
 } from "./seed-data";
 import { normalizePoliticianName } from "../resolution/entity-resolution";
 
@@ -56,6 +58,7 @@ export interface PoliticianProfile extends PoliticianSummary {
   elections: Array<ElectionResult & { electionYear?: number; electionType?: string; sourceName?: string; sourceUrl?: string }>;
   affidavits: Array<Affidavit & { electionYear?: number; disclosures?: LegalDisclosure[]; sourceName?: string; sourceUrl?: string }>;
   claims: Array<Claim & { sourceName?: string; sourceUrl?: string }>;
+  parliamentaryActivity: Array<ParliamentaryActivity & { sourceName?: string; sourceUrl?: string }>;
   sources: Source[];
 }
 
@@ -64,9 +67,45 @@ export interface PoliticianSearchParams {
   state?: string;
   party?: string;
   house?: string;
+  constituency?: string;
+  office?: string;
   limit?: number;
   cursor?: string;
 }
+
+export interface GlobalSearchResults {
+  query: string;
+  totalMatches: number;
+  categories: {
+    politicians: PoliticianSummary[];
+    parties: PoliticalParty[];
+    constituencies: Array<Constituency & { stateName?: string }>;
+    offices: Office[];
+    sources: Source[];
+  };
+}
+
+// Common aliases and variations for Indian political domain search
+const ALIAS_MAP: Record<string, string[]> = {
+  namo: ["narendra modi"],
+  modi: ["narendra modi"],
+  "narendra modi": ["narendra damodardas modi"],
+  rg: ["rahul gandhi"],
+  rahul: ["rahul gandhi"],
+  ak: ["arvind kejriwal"],
+  kejriwal: ["arvind kejriwal"],
+  murmu: ["droupadi murmu"],
+  droupadi: ["droupadi murmu"],
+  bjp: ["bharatiya janata party"],
+  inc: ["indian national congress"],
+  congress: ["indian national congress"],
+  aap: ["aam aadmi party"],
+  pm: ["prime minister of india"],
+  pmo: ["prime minister of india"],
+  president: ["president of india"],
+  rashtrapati: ["president of india"],
+  lop: ["leader of the opposition"],
+};
 
 export class CivicDataRepository {
   private states = new Map<string, State>();
@@ -81,6 +120,7 @@ export class CivicDataRepository {
   private affidavits = new Map<string, Affidavit>();
   private legalDisclosures = new Map<string, LegalDisclosure>();
   private claims = new Map<string, Claim>();
+  private parliamentaryActivity = new Map<string, ParliamentaryActivity>();
   private auditEvents: AuditEvent[] = [];
 
   constructor() {
@@ -100,6 +140,7 @@ export class CivicDataRepository {
     for (const a of SEED_AFFIDAVITS) this.affidavits.set(a.id, a);
     for (const l of SEED_LEGAL_DISCLOSURES) this.legalDisclosures.set(l.id, l);
     for (const cl of SEED_CLAIMS) this.claims.set(cl.id, cl);
+    for (const pa of SEED_PARLIAMENTARY_ACTIVITY) this.parliamentaryActivity.set(pa.id, pa);
 
     // Initial seed audit event
     this.auditEvents.push({
@@ -122,6 +163,59 @@ export class CivicDataRepository {
     return Array.from(this.parties.values());
   }
 
+  public getAllConstituencies(): Array<Constituency & { stateName?: string }> {
+    return Array.from(this.constituencies.values()).map((c) => ({
+      ...c,
+      stateName: this.states.get(c.stateId)?.name,
+    }));
+  }
+
+  public getAllOffices(): Office[] {
+    return Array.from(this.offices.values());
+  }
+
+  /**
+   * Helper to build a PoliticianSummary for any politician
+   */
+  private buildSummary(pol: Politician): PoliticianSummary {
+    const state = pol.stateId ? this.states.get(pol.stateId) : null;
+    const polTerms = Array.from(this.terms.values()).filter((t) => t.politicianId === pol.id);
+    const currentTerm = polTerms.find((t) => !t.endDate) || polTerms[0];
+
+    const office = currentTerm?.officeId ? this.offices.get(currentTerm.officeId) : null;
+    const party = currentTerm?.partyId ? this.parties.get(currentTerm.partyId) : null;
+    const constituency = currentTerm?.constituencyId
+      ? this.constituencies.get(currentTerm.constituencyId)
+      : null;
+
+    // Find verification status
+    const polClaims = Array.from(this.claims.values()).filter((c) => c.politicianId === pol.id);
+    const hasVerifiedClaim = polClaims.some((c) => c.verificationStatus === "VERIFIED");
+    const hasPendingClaim = polClaims.some((c) => c.verificationStatus === "PENDING_REVIEW");
+
+    let status: VerificationStatus = "VERIFIED";
+    if (hasPendingClaim) status = "PENDING_REVIEW";
+    if (!hasVerifiedClaim && polClaims.length === 0) status = "PENDING_REVIEW";
+
+    return {
+      id: pol.id,
+      name: pol.canonicalName,
+      displayName: pol.displayName,
+      slug: pol.slug,
+      party: party?.name || "Independent / Unaffiliated",
+      partyAbbreviation: party?.abbreviation || undefined,
+      state: state?.name || "Not Specified",
+      constituency: constituency?.name || "State / Central",
+      currentOffice: office?.name || pol.currentStatus || "Public Representative",
+      house: currentTerm?.house || constituency?.house || "Legislature",
+      currentStatus: pol.currentStatus || "In Office",
+      verification: {
+        status,
+        lastVerifiedAt: pol.updatedAt,
+      },
+    };
+  }
+
   /**
    * Searches and filters politicians
    */
@@ -131,18 +225,38 @@ export class CivicDataRepository {
     total: number;
   } {
     const limit = Math.min(Math.max(params.limit || 20, 1), 100);
-    const queryNorm = params.q ? normalizePoliticianName(params.q) : "";
+    const queryRaw = params.q?.trim().toLowerCase() || "";
+    const queryNorm = queryRaw ? normalizePoliticianName(queryRaw) : "";
     const stateFilter = params.state?.toLowerCase().trim();
     const partyFilter = params.party?.toLowerCase().trim();
     const houseFilter = params.house?.toLowerCase().trim();
+    const constituencyFilter = params.constituency?.toLowerCase().trim();
+    const officeFilter = params.office?.toLowerCase().trim();
+
+    // Check aliases
+    const expandedTerms = [queryRaw, queryNorm];
+    if (queryRaw && ALIAS_MAP[queryRaw]) {
+      expandedTerms.push(...ALIAS_MAP[queryRaw]);
+    }
 
     let list = Array.from(this.politicians.values());
 
-    if (queryNorm) {
+    if (queryRaw) {
       list = list.filter((p) => {
         const canNorm = normalizePoliticianName(p.canonicalName);
         const disNorm = normalizePoliticianName(p.displayName);
-        return canNorm.includes(queryNorm) || disNorm.includes(queryNorm) || p.slug.includes(queryNorm);
+        const slugNorm = p.slug.toLowerCase();
+
+        return expandedTerms.some((term) => {
+          if (!term) return false;
+          const tNorm = normalizePoliticianName(term);
+          return (
+            canNorm.includes(tNorm) ||
+            disNorm.includes(tNorm) ||
+            slugNorm.includes(term) ||
+            p.displayName.toLowerCase().includes(term)
+          );
+        });
       });
     }
 
@@ -157,44 +271,7 @@ export class CivicDataRepository {
     }
 
     // Convert to summaries with current role and party
-    let summaries: PoliticianSummary[] = list.map((pol) => {
-      const state = pol.stateId ? this.states.get(pol.stateId) : null;
-      const polTerms = Array.from(this.terms.values()).filter((t) => t.politicianId === pol.id);
-      const currentTerm = polTerms.find((t) => !t.endDate) || polTerms[0];
-
-      const office = currentTerm?.officeId ? this.offices.get(currentTerm.officeId) : null;
-      const party = currentTerm?.partyId ? this.parties.get(currentTerm.partyId) : null;
-      const constituency = currentTerm?.constituencyId
-        ? this.constituencies.get(currentTerm.constituencyId)
-        : null;
-
-      // Find verification status
-      const polClaims = Array.from(this.claims.values()).filter((c) => c.politicianId === pol.id);
-      const hasVerifiedClaim = polClaims.some((c) => c.verificationStatus === "VERIFIED");
-      const hasPendingClaim = polClaims.some((c) => c.verificationStatus === "PENDING_REVIEW");
-
-      let status: VerificationStatus = "VERIFIED";
-      if (hasPendingClaim) status = "PENDING_REVIEW";
-      if (!hasVerifiedClaim && polClaims.length === 0) status = "PENDING_REVIEW";
-
-      return {
-        id: pol.id,
-        name: pol.canonicalName,
-        displayName: pol.displayName,
-        slug: pol.slug,
-        party: party?.name || "Independent / Unaffiliated",
-        partyAbbreviation: party?.abbreviation || undefined,
-        state: state?.name || "Not Specified",
-        constituency: constituency?.name || "State / Central",
-        currentOffice: office?.name || pol.currentStatus || "Public Representative",
-        house: currentTerm?.house || constituency?.house || "Legislature",
-        currentStatus: pol.currentStatus || "In Office",
-        verification: {
-          status,
-          lastVerifiedAt: pol.updatedAt,
-        },
-      };
-    });
+    let summaries: PoliticianSummary[] = list.map((pol) => this.buildSummary(pol));
 
     if (partyFilter) {
       summaries = summaries.filter(
@@ -206,6 +283,14 @@ export class CivicDataRepository {
 
     if (houseFilter) {
       summaries = summaries.filter((s) => s.house.toLowerCase().includes(houseFilter));
+    }
+
+    if (constituencyFilter) {
+      summaries = summaries.filter((s) => s.constituency.toLowerCase().includes(constituencyFilter));
+    }
+
+    if (officeFilter) {
+      summaries = summaries.filter((s) => s.currentOffice.toLowerCase().includes(officeFilter));
     }
 
     // Pagination
@@ -229,6 +314,90 @@ export class CivicDataRepository {
   }
 
   /**
+   * Unified cross-entity search spanning politicians, parties, constituencies, offices, and sources
+   */
+  public globalSearch(query: string): GlobalSearchResults {
+    const raw = query?.trim().toLowerCase() || "";
+    if (!raw) {
+      return {
+        query: "",
+        totalMatches: 0,
+        categories: {
+          politicians: [],
+          parties: [],
+          constituencies: [],
+          offices: [],
+          sources: [],
+        },
+      };
+    }
+
+    const norm = normalizePoliticianName(raw);
+    const terms = [raw, norm];
+    if (ALIAS_MAP[raw]) {
+      terms.push(...ALIAS_MAP[raw]);
+    }
+
+    // 1. Politicians
+    const politicians = this.searchPoliticians({ q: raw, limit: 10 }).items;
+
+    // 2. Political Parties
+    const parties = Array.from(this.parties.values()).filter((p) => {
+      const pName = p.name.toLowerCase();
+      const pAbbr = p.abbreviation?.toLowerCase() || "";
+      const pId = p.officialIdentifier?.toLowerCase() || "";
+      return terms.some(
+        (t) =>
+          (t && pName.includes(t)) ||
+          (pAbbr && t === pAbbr) ||
+          (pId && pId.includes(t))
+      );
+    });
+
+    // 3. Constituencies
+    const constituencies = this.getAllConstituencies().filter((c) => {
+      const cName = c.name.toLowerCase();
+      const cHouse = c.house.toLowerCase();
+      const cState = c.stateName?.toLowerCase() || "";
+      return terms.some(
+        (t) => (t && cName.includes(t)) || (t && cHouse.includes(t)) || (cState && cState.includes(t))
+      );
+    });
+
+    // 4. Offices
+    const offices = Array.from(this.offices.values()).filter((o) => {
+      const oName = o.name.toLowerCase();
+      const oLevel = o.level.toLowerCase();
+      return terms.some((t) => (t && oName.includes(t)) || (t && oLevel.includes(t)));
+    });
+
+    // 5. Sources
+    const sources = Array.from(this.sources.values()).filter((s) => {
+      const sName = s.name.toLowerCase();
+      const sPub = s.publisher?.toLowerCase() || "";
+      const sType = s.sourceType.toLowerCase();
+      return terms.some(
+        (t) => (t && sName.includes(t)) || (sPub && sPub.includes(t)) || (t && sType.includes(t))
+      );
+    });
+
+    const totalMatches =
+      politicians.length + parties.length + constituencies.length + offices.length + sources.length;
+
+    return {
+      query: raw,
+      totalMatches,
+      categories: {
+        politicians,
+        parties,
+        constituencies,
+        offices,
+        sources,
+      },
+    };
+  }
+
+  /**
    * Returns a complete politician profile
    */
   public getProfile(idOrSlug: string): PoliticianProfile | null {
@@ -238,15 +407,8 @@ export class CivicDataRepository {
 
     if (!pol) return null;
 
-    const state = pol.stateId ? this.states.get(pol.stateId) : null;
+    const summary = this.buildSummary(pol);
     const polTerms = Array.from(this.terms.values()).filter((t) => t.politicianId === pol.id);
-    const currentTerm = polTerms.find((t) => !t.endDate) || polTerms[0];
-
-    const office = currentTerm?.officeId ? this.offices.get(currentTerm.officeId) : null;
-    const party = currentTerm?.partyId ? this.parties.get(currentTerm.partyId) : null;
-    const constituency = currentTerm?.constituencyId
-      ? this.constituencies.get(currentTerm.constituencyId)
-      : null;
 
     // Terms enriched with source metadata
     const termsEnriched = polTerms.map((t) => {
@@ -307,12 +469,25 @@ export class CivicDataRepository {
         };
       });
 
+    // Parliamentary Activity enriched with source metadata
+    const parliaEnriched = Array.from(this.parliamentaryActivity.values())
+      .filter((p) => p.politicianId === pol.id)
+      .map((p) => {
+        const s = this.sources.get(p.sourceId);
+        return {
+          ...p,
+          sourceName: s?.name,
+          sourceUrl: s?.url,
+        };
+      });
+
     // Unique sources referenced across all data points
     const sourceIds = new Set<string>();
     polTerms.forEach((t) => sourceIds.add(t.sourceId));
     electionsEnriched.forEach((e) => sourceIds.add(e.sourceId));
     affidavitsEnriched.forEach((a) => sourceIds.add(a.sourceId));
     claimsEnriched.forEach((c) => sourceIds.add(c.sourceId));
+    parliaEnriched.forEach((p) => sourceIds.add(p.sourceId));
 
     const uniqueSources: Source[] = [];
     for (const sid of sourceIds) {
@@ -320,35 +495,15 @@ export class CivicDataRepository {
       if (src) uniqueSources.push(src);
     }
 
-    const hasVerifiedClaim = claimsEnriched.some((c) => c.verificationStatus === "VERIFIED");
-    const hasPendingClaim = claimsEnriched.some((c) => c.verificationStatus === "PENDING_REVIEW");
-
-    let status: VerificationStatus = "VERIFIED";
-    if (hasPendingClaim) status = "PENDING_REVIEW";
-    if (!hasVerifiedClaim && claimsEnriched.length === 0) status = "PENDING_REVIEW";
-
     return {
-      id: pol.id,
-      name: pol.canonicalName,
-      displayName: pol.displayName,
-      slug: pol.slug,
+      ...summary,
       gender: pol.gender,
       dateOfBirth: pol.dateOfBirth,
-      party: party?.name || "Independent / Unaffiliated",
-      partyAbbreviation: party?.abbreviation || undefined,
-      state: state?.name || "Not Specified",
-      constituency: constituency?.name || "State / Central",
-      currentOffice: office?.name || pol.currentStatus || "Public Representative",
-      house: currentTerm?.house || constituency?.house || "Legislature",
-      currentStatus: pol.currentStatus || "In Office",
-      verification: {
-        status,
-        lastVerifiedAt: pol.updatedAt,
-      },
       terms: termsEnriched,
       elections: electionsEnriched,
       affidavits: affidavitsEnriched,
       claims: claimsEnriched,
+      parliamentaryActivity: parliaEnriched,
       sources: uniqueSources,
     };
   }

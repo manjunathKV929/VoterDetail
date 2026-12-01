@@ -135,6 +135,18 @@ export interface EducationRecord {
   sourceId: string;
 }
 
+export interface ParliamentaryActivity {
+  id: string;
+  politicianId: string;
+  house: string;
+  termYear: number;
+  attendancePercentage: number;
+  questionsAsked: number;
+  debatesParticipated: number;
+  billsIntroduced: number;
+  sourceId: string;
+}
+
 export interface PoliticianReferenceImage {
   id: string;
   politicianId: string;
