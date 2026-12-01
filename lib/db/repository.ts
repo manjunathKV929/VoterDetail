@@ -2,17 +2,20 @@ import { v4 as uuidv4 } from "uuid";
 import {
   Politician,
   Source,
+  SourceType,
   Claim,
   PoliticalTerm,
   Election,
   ElectionResult,
   Affidavit,
   LegalDisclosure,
+  EducationRecord,
   State,
   PoliticalParty,
   Constituency,
   Office,
   ParliamentaryActivity,
+  PoliticianReferenceImage,
   AuditEvent,
   VerificationStatus,
 } from "./types";
@@ -30,8 +33,30 @@ import {
   SEED_LEGAL_DISCLOSURES,
   SEED_CLAIMS,
   SEED_PARLIAMENTARY_ACTIVITY,
+  SEED_EDUCATION_RECORDS,
+  SEED_REFERENCE_IMAGES,
+  SEED_FACE_EMBEDDINGS,
 } from "./seed-data";
-import { normalizePoliticianName } from "../resolution/entity-resolution";
+import { entityResolutionEngine, normalizePoliticianName } from "../resolution/entity-resolution";
+import { NormalizedIngestRecord, RawSourceSnapshot } from "../pipeline/types";
+import {
+  AffidavitFinancialSummary,
+  computeAffidavitSummary,
+  computeElectionMetrics,
+  ElectionSummaryMetrics,
+  EnrichedAffidavit,
+  EnrichedEducationRecord,
+  EnrichedElectionResult,
+} from "../modules/elections-affidavits";
+import { buildPoliticianComparison, NormalizedComparisonResult } from "../modules/compare";
+import {
+  FaceMatchResult,
+  IdentificationJobResultPayload,
+  IdentifyContextHint,
+  InternalReferenceEmbedding,
+} from "../identify/types";
+import { defaultFaceProvider } from "../identify/provider";
+import { matchFaceAgainstApprovedReferences } from "../identify/vector-index";
 
 export interface PoliticianSummary {
   id: string;
@@ -55,8 +80,11 @@ export interface PoliticianProfile extends PoliticianSummary {
   gender?: string | null;
   dateOfBirth?: string | null;
   terms: Array<PoliticalTerm & { officeName?: string; partyName?: string; sourceName?: string; sourceUrl?: string }>;
-  elections: Array<ElectionResult & { electionYear?: number; electionType?: string; sourceName?: string; sourceUrl?: string }>;
-  affidavits: Array<Affidavit & { electionYear?: number; disclosures?: LegalDisclosure[]; sourceName?: string; sourceUrl?: string }>;
+  elections: EnrichedElectionResult[];
+  electionSummary: ElectionSummaryMetrics;
+  affidavits: EnrichedAffidavit[];
+  affidavitSummary: AffidavitFinancialSummary;
+  educationRecords: EnrichedEducationRecord[];
   claims: Array<Claim & { sourceName?: string; sourceUrl?: string }>;
   parliamentaryActivity: Array<ParliamentaryActivity & { sourceName?: string; sourceUrl?: string }>;
   sources: Source[];
@@ -119,8 +147,21 @@ export class CivicDataRepository {
   private electionResults = new Map<string, ElectionResult>();
   private affidavits = new Map<string, Affidavit>();
   private legalDisclosures = new Map<string, LegalDisclosure>();
+  private educationRecords = new Map<string, EducationRecord>();
   private claims = new Map<string, Claim>();
   private parliamentaryActivity = new Map<string, ParliamentaryActivity>();
+  private referenceImages = new Map<string, PoliticianReferenceImage>();
+  private faceEmbeddings = new Map<string, InternalReferenceEmbedding>();
+  private identificationJobs = new Map<
+    string,
+    {
+      payload: IdentificationJobResultPayload;
+      ephemeralBytes?: Uint8Array | null;
+      filename?: string;
+      contextHint?: IdentifyContextHint;
+    }
+  >();
+  private rawSnapshots = new Map<string, RawSourceSnapshot>();
   private auditEvents: AuditEvent[] = [];
 
   constructor() {
@@ -139,8 +180,11 @@ export class CivicDataRepository {
     for (const r of SEED_ELECTION_RESULTS) this.electionResults.set(r.id, r);
     for (const a of SEED_AFFIDAVITS) this.affidavits.set(a.id, a);
     for (const l of SEED_LEGAL_DISCLOSURES) this.legalDisclosures.set(l.id, l);
+    for (const ed of SEED_EDUCATION_RECORDS) this.educationRecords.set(ed.id, ed);
     for (const cl of SEED_CLAIMS) this.claims.set(cl.id, cl);
     for (const pa of SEED_PARLIAMENTARY_ACTIVITY) this.parliamentaryActivity.set(pa.id, pa);
+    for (const ref of SEED_REFERENCE_IMAGES) this.referenceImages.set(ref.id, ref);
+    for (const emb of SEED_FACE_EMBEDDINGS) this.faceEmbeddings.set(emb.id, emb);
 
     // Initial seed audit event
     this.auditEvents.push({
@@ -424,23 +468,30 @@ export class CivicDataRepository {
       };
     });
 
-    // Elections enriched with source metadata
-    const electionsEnriched = Array.from(this.electionResults.values())
+    // Elections enriched with constituency, party & source metadata (newest first)
+    const electionsEnriched: EnrichedElectionResult[] = Array.from(this.electionResults.values())
       .filter((r) => r.politicianId === pol.id)
       .map((r) => {
         const e = this.elections.get(r.electionId);
         const s = this.sources.get(r.sourceId);
+        const c = r.constituencyId ? this.constituencies.get(r.constituencyId) : null;
+        const p = r.partyId ? this.parties.get(r.partyId) : null;
         return {
           ...r,
           electionYear: e?.year,
           electionType: e?.electionType,
+          house: e?.house || c?.house,
+          constituencyName: c?.name,
+          partyName: p?.name,
+          partyAbbreviation: p?.abbreviation || undefined,
           sourceName: s?.name,
           sourceUrl: s?.url,
         };
-      });
+      })
+      .sort((a, b) => (b.electionYear || 0) - (a.electionYear || 0));
 
-    // Affidavits enriched with legal disclosures and sources
-    const affidavitsEnriched = Array.from(this.affidavits.values())
+    // Affidavits enriched with legal disclosures and sources (newest first)
+    const affidavitsEnriched: EnrichedAffidavit[] = Array.from(this.affidavits.values())
       .filter((a) => a.politicianId === pol.id)
       .map((a) => {
         const e = this.elections.get(a.electionId);
@@ -451,7 +502,22 @@ export class CivicDataRepository {
         return {
           ...a,
           electionYear: e?.year,
+          electionType: e?.electionType,
           disclosures,
+          sourceName: s?.name,
+          sourceUrl: s?.url,
+          sourceRetrievedAt: s?.retrievedAt,
+        };
+      })
+      .sort((a, b) => (b.electionYear || 0) - (a.electionYear || 0));
+
+    // Structured Education Records enriched with sources
+    const educationEnriched: EnrichedEducationRecord[] = Array.from(this.educationRecords.values())
+      .filter((ed) => ed.politicianId === pol.id)
+      .map((ed) => {
+        const s = this.sources.get(ed.sourceId);
+        return {
+          ...ed,
           sourceName: s?.name,
           sourceUrl: s?.url,
         };
@@ -486,6 +552,7 @@ export class CivicDataRepository {
     polTerms.forEach((t) => sourceIds.add(t.sourceId));
     electionsEnriched.forEach((e) => sourceIds.add(e.sourceId));
     affidavitsEnriched.forEach((a) => sourceIds.add(a.sourceId));
+    educationEnriched.forEach((ed) => sourceIds.add(ed.sourceId));
     claimsEnriched.forEach((c) => sourceIds.add(c.sourceId));
     parliaEnriched.forEach((p) => sourceIds.add(p.sourceId));
 
@@ -495,16 +562,773 @@ export class CivicDataRepository {
       if (src) uniqueSources.push(src);
     }
 
+    const electionSummary = computeElectionMetrics(electionsEnriched);
+    const affidavitSummary = computeAffidavitSummary(affidavitsEnriched, educationEnriched);
+
     return {
       ...summary,
       gender: pol.gender,
       dateOfBirth: pol.dateOfBirth,
       terms: termsEnriched,
       elections: electionsEnriched,
+      electionSummary,
       affidavits: affidavitsEnriched,
+      affidavitSummary,
+      educationRecords: educationEnriched,
       claims: claimsEnriched,
       parliamentaryActivity: parliaEnriched,
       sources: uniqueSources,
+    };
+  }
+
+  /**
+   * Returns enriched election results and metrics for a politician
+   */
+  public getPoliticianElections(idOrSlug: string): {
+    politicianId: string;
+    politicianName: string;
+    summary: ElectionSummaryMetrics;
+    results: EnrichedElectionResult[];
+  } | null {
+    const profile = this.getProfile(idOrSlug);
+    if (!profile) return null;
+    return {
+      politicianId: profile.id,
+      politicianName: profile.displayName,
+      summary: profile.electionSummary,
+      results: profile.elections,
+    };
+  }
+
+  /**
+   * Returns enriched affidavits, education records, and financial/legal disclosures for a politician
+   */
+  public getPoliticianAffidavits(idOrSlug: string): {
+    politicianId: string;
+    politicianName: string;
+    summary: AffidavitFinancialSummary;
+    affidavits: EnrichedAffidavit[];
+    educationRecords: EnrichedEducationRecord[];
+  } | null {
+    const profile = this.getProfile(idOrSlug);
+    if (!profile) return null;
+    return {
+      politicianId: profile.id,
+      politicianName: profile.displayName,
+      summary: profile.affidavitSummary,
+      affidavits: profile.affidavits,
+      educationRecords: profile.educationRecords,
+    };
+  }
+
+  /**
+   * Side-by-side neutral comparison between two verified politicians (API_SPEC.md §3).
+   */
+  public comparePoliticians(
+    leftIdOrSlug: string,
+    rightIdOrSlug: string
+  ): NormalizedComparisonResult | null {
+    const left = this.getProfile(leftIdOrSlug);
+    const right = this.getProfile(rightIdOrSlug);
+    if (!left || !right) return null;
+    return buildPoliticianComparison(left, right);
+  }
+
+  /**
+   * Lists reference images (metadata only, never raw embeddings).
+   */
+  public getReferenceImages(approvedOnly = false): PoliticianReferenceImage[] {
+    const all = Array.from(this.referenceImages.values());
+    return approvedOnly ? all.filter((r) => r.approved) : all;
+  }
+
+  /**
+   * Admin Action: Registers an official politician reference image and optionally embeds it if approved.
+   */
+  public addReferenceImage(input: {
+    politicianIdOrSlug: string;
+    storageKey: string;
+    sourceId?: string;
+    sourceUrl?: string;
+    sourceName?: string;
+    approved?: boolean;
+    embedding?: number[];
+    actorId?: string;
+  }): { referenceImage: PoliticianReferenceImage; embedded: boolean } | null {
+    const pol =
+      this.politicians.get(input.politicianIdOrSlug) ||
+      Array.from(this.politicians.values()).find(
+        (p) => p.slug === input.politicianIdOrSlug.toLowerCase()
+      );
+    if (!pol) return null;
+
+    let resolvedSourceId = input.sourceId;
+    if (!resolvedSourceId && input.sourceUrl) {
+      const src = this.ensureSource({
+        name: input.sourceName || `Official Portrait (${pol.displayName})`,
+        sourceType: "OFFICIAL_GOVERNMENT",
+        url: input.sourceUrl,
+        actorId: input.actorId,
+      });
+      resolvedSourceId = src.id;
+    }
+
+    if (!resolvedSourceId || !this.sources.has(resolvedSourceId)) {
+      return null;
+    }
+
+    const refImage: PoliticianReferenceImage = {
+      id: uuidv4(),
+      politicianId: pol.id,
+      storageKey: input.storageKey,
+      sourceId: resolvedSourceId,
+      approved: Boolean(input.approved),
+      createdAt: new Date().toISOString(),
+    };
+
+    this.referenceImages.set(refImage.id, refImage);
+
+    let embedded = false;
+    if (refImage.approved && input.embedding && input.embedding.length > 0) {
+      const embRecord: InternalReferenceEmbedding = {
+        id: uuidv4(),
+        referenceImageId: refImage.id,
+        politicianId: pol.id,
+        modelVersion: defaultFaceProvider.modelVersion,
+        embedding: input.embedding,
+        createdAt: refImage.createdAt,
+      };
+      this.faceEmbeddings.set(embRecord.id, embRecord);
+      embedded = true;
+    }
+
+    this.appendAuditEvent(
+      input.actorId || "00000000-0000-0000-0000-000000000001",
+      "ADD_REFERENCE_IMAGE",
+      "REFERENCE_IMAGE",
+      refImage.id,
+      null,
+      { ...refImage, embedded }
+    );
+
+    return { referenceImage: refImage, embedded };
+  }
+
+  /**
+   * Queues an ephemeral photo identification job with a strict 5-minute retention TTL.
+   */
+  public createIdentificationJob(input: {
+    bytes: Uint8Array;
+    filename: string;
+    contextHint?: IdentifyContextHint;
+  }): IdentificationJobResultPayload {
+    const jobId = uuidv4();
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 5 * 60 * 1000).toISOString();
+
+    const payload: IdentificationJobResultPayload = {
+      jobId,
+      status: "queued",
+      createdAt: now.toISOString(),
+      expiresAt,
+      completedAt: null,
+      imageDeleted: false,
+      probabilisticNotice:
+        "Face recognition is probabilistic, not proof of identity. Always verify candidate matches against official public records.",
+      faces: [],
+    };
+
+    this.identificationJobs.set(jobId, {
+      payload,
+      ephemeralBytes: input.bytes,
+      filename: input.filename,
+      contextHint: input.contextHint,
+    });
+
+    return payload;
+  }
+
+  /**
+   * Processes (if queued) and returns an identification job, automatically purging uploaded bytes.
+   */
+  public async getOrProcessIdentificationJob(
+    jobId: string
+  ): Promise<IdentificationJobResultPayload | null> {
+    const entry = this.identificationJobs.get(jobId);
+    if (!entry) return null;
+
+    const nowMs = Date.now();
+    if (nowMs > new Date(entry.payload.expiresAt).getTime() && entry.payload.status !== "completed") {
+      entry.ephemeralBytes = null;
+      entry.payload.imageDeleted = true;
+      entry.payload.status = "failed";
+      entry.payload.errorMessage = "Temporary photo expired under retention policy before processing.";
+      return entry.payload;
+    }
+
+    if (entry.payload.status === "queued" && entry.ephemeralBytes) {
+      entry.payload.status = "processing";
+      try {
+        const detection = await defaultFaceProvider.detectAndEmbed({
+          bytes: entry.ephemeralBytes,
+          filename: entry.filename,
+          contextHint: entry.contextHint,
+        });
+
+        // Immediately purge raw uploaded photo bytes after feature extraction (SECURITY_MODEL.md §12)
+        entry.ephemeralBytes = null;
+        entry.payload.imageDeleted = true;
+
+        const approvedRefs = this.getReferenceImages(true);
+        const internalEmbeddings = Array.from(this.faceEmbeddings.values());
+
+        const faceResults: FaceMatchResult[] = detection.faces.map((face) =>
+          matchFaceAgainstApprovedReferences({
+            face,
+            referenceImages: approvedRefs,
+            embeddings: internalEmbeddings,
+            getProfile: (id) => this.getProfile(id),
+            getSource: (id) => this.getSourceById(id),
+            contextHint: entry.contextHint,
+          })
+        );
+
+        entry.payload.imageIssue = detection.imageIssue;
+        entry.payload.faces = faceResults;
+        entry.payload.status = "completed";
+        entry.payload.completedAt = new Date().toISOString();
+      } catch {
+        entry.ephemeralBytes = null;
+        entry.payload.imageDeleted = true;
+        entry.payload.status = "failed";
+        entry.payload.errorMessage = "Unable to process uploaded image safely.";
+      }
+    }
+
+    return entry.payload;
+  }
+
+  /**
+   * Internal check helper for verification/tests that ephemeral bytes were purged.
+   */
+  public hasEphemeralImageBytes(jobId: string): boolean {
+    const entry = this.identificationJobs.get(jobId);
+    return Boolean(entry?.ephemeralBytes && entry.ephemeralBytes.byteLength > 0);
+  }
+
+  /**
+   * Returns a single source by ID
+   */
+  public getSourceById(sourceId: string): Source | null {
+    return this.sources.get(sourceId) || null;
+  }
+
+  /**
+   * Returns all sources in registry
+   */
+  public getAllSources(): Source[] {
+    return Array.from(this.sources.values());
+  }
+
+  /**
+   * Returns a single claim enriched with source & politician details
+   */
+  public getClaimById(claimId: string): (Claim & { politicianName?: string; source?: Source | null }) | null {
+    const claim = this.claims.get(claimId);
+    if (!claim) return null;
+    const pol = this.politicians.get(claim.politicianId);
+    const src = this.sources.get(claim.sourceId) || null;
+    return {
+      ...claim,
+      politicianName: pol?.displayName,
+      source: src,
+    };
+  }
+
+  /**
+   * Returns immutable raw source snapshots (newest first)
+   */
+  public getRawSnapshots(): RawSourceSnapshot[] {
+    return Array.from(this.rawSnapshots.values()).reverse();
+  }
+
+  public getRawSnapshotById(snapshotId: string): RawSourceSnapshot | null {
+    return this.rawSnapshots.get(snapshotId) || null;
+  }
+
+  private appendAuditEvent(
+    actorId: string,
+    action: string,
+    entityType: string,
+    entityId: string | null,
+    beforeJson: any,
+    afterJson: any
+  ): AuditEvent {
+    const event: AuditEvent = {
+      id: uuidv4(),
+      actorId,
+      action,
+      entityType,
+      entityId,
+      beforeJson,
+      afterJson,
+      createdAt: new Date().toISOString(),
+    };
+    this.auditEvents.push(event);
+    return event;
+  }
+
+  /**
+   * Registers an approved Source if not already present by URL + checksum, otherwise returns existing source.
+   */
+  public ensureSource(input: {
+    name: string;
+    sourceType: SourceType;
+    url: string;
+    publisher?: string | null;
+    publishedAt?: string | null;
+    checksum?: string | null;
+    actorId?: string;
+  }): Source {
+    const existing = Array.from(this.sources.values()).find(
+      (s) => s.url === input.url && (!input.checksum || s.checksum === input.checksum)
+    );
+    if (existing) return existing;
+
+    const newSource: Source = {
+      id: uuidv4(),
+      name: input.name,
+      sourceType: input.sourceType,
+      url: input.url,
+      publisher: input.publisher ?? null,
+      publishedAt: input.publishedAt ?? null,
+      retrievedAt: new Date().toISOString(),
+      license: "Official Public Record",
+      checksum: input.checksum ?? null,
+    };
+
+    this.sources.set(newSource.id, newSource);
+    this.appendAuditEvent(
+      input.actorId || "00000000-0000-0000-0000-000000000001",
+      "REGISTER_SOURCE",
+      "SOURCE",
+      newSource.id,
+      null,
+      newSource
+    );
+    return newSource;
+  }
+
+  /**
+   * Stores an immutable raw snapshot (never overwrites existing snapshots).
+   */
+  public saveImmutableSnapshot(snapshot: RawSourceSnapshot, actorId: string): {
+    snapshot: RawSourceSnapshot;
+    auditEvent: AuditEvent;
+  } {
+    if (this.rawSnapshots.has(snapshot.id)) {
+      throw new Error(`Immutable snapshot '${snapshot.id}' already exists and cannot be overwritten.`);
+    }
+    this.rawSnapshots.set(snapshot.id, snapshot);
+    const auditEvent = this.appendAuditEvent(
+      actorId,
+      "CAPTURE_RAW_SNAPSHOT",
+      "RAW_SNAPSHOT",
+      snapshot.id,
+      null,
+      {
+        adapterId: snapshot.adapterId,
+        sourceUrl: snapshot.sourceUrl,
+        payloadHash: snapshot.payloadHash,
+        recordCount: snapshot.recordCount,
+      }
+    );
+    return { snapshot, auditEvent };
+  }
+
+  private findOrCreateState(stateCode?: string | null, stateName?: string | null): State | null {
+    if (!stateCode && !stateName) return null;
+    const found = Array.from(this.states.values()).find(
+      (s) =>
+        (stateCode && s.code.toUpperCase() === stateCode.toUpperCase()) ||
+        (stateName && s.name.toLowerCase() === stateName.toLowerCase())
+    );
+    if (found) return found;
+
+    const created: State = {
+      id: uuidv4(),
+      name: stateName || stateCode || "Unknown State",
+      code: (stateCode || (stateName || "ST").slice(0, 2)).toUpperCase(),
+    };
+    this.states.set(created.id, created);
+    return created;
+  }
+
+  private findOrCreateParty(partyName?: string | null, partyAbbr?: string | null): PoliticalParty | null {
+    if (!partyName && !partyAbbr) return null;
+    const found = Array.from(this.parties.values()).find(
+      (p) =>
+        (partyAbbr && p.abbreviation?.toUpperCase() === partyAbbr.toUpperCase()) ||
+        (partyName && p.name.toLowerCase() === partyName.toLowerCase())
+    );
+    if (found) return found;
+
+    const created: PoliticalParty = {
+      id: uuidv4(),
+      name: partyName || partyAbbr || "Independent",
+      abbreviation: partyAbbr || null,
+    };
+    this.parties.set(created.id, created);
+    return created;
+  }
+
+  private findOrCreateConstituency(
+    name?: string | null,
+    stateId?: string | null,
+    house?: string | null
+  ): Constituency | null {
+    if (!name || !stateId) return null;
+    const found = Array.from(this.constituencies.values()).find(
+      (c) =>
+        c.name.toLowerCase() === name.toLowerCase() &&
+        c.stateId === stateId &&
+        (!house || c.house.toLowerCase() === house.toLowerCase())
+    );
+    if (found) return found;
+
+    const created: Constituency = {
+      id: uuidv4(),
+      name,
+      stateId,
+      house: house || "Lok Sabha",
+    };
+    this.constituencies.set(created.id, created);
+    return created;
+  }
+
+  private findOrCreateOffice(officeName?: string | null): Office | null {
+    if (!officeName) return null;
+    const found = Array.from(this.offices.values()).find(
+      (o) => o.name.toLowerCase() === officeName.toLowerCase()
+    );
+    if (found) return found;
+
+    const created: Office = {
+      id: uuidv4(),
+      name: officeName,
+      level: officeName.toLowerCase().includes("parliament") ? "Union Legislative" : "Public Office",
+    };
+    this.offices.set(created.id, created);
+    return created;
+  }
+
+  /**
+   * Resolves, detects changes/conflicts, and ingests validated normalized records into the canonical database + review queue.
+   */
+  public applyNormalizedIngestBatch(params: {
+    records: NormalizedIngestRecord[];
+    sourceId: string;
+    snapshotId: string;
+    actorId: string;
+  }): {
+    matchedExisting: number;
+    possibleMatchesQueued: number;
+    newEntitiesCreated: number;
+    claimsCreated: number;
+    changeAlertsQueued: number;
+    reviewQueueClaimIds: string[];
+    auditEventIds: string[];
+  } {
+    let matchedExisting = 0;
+    let possibleMatchesQueued = 0;
+    let newEntitiesCreated = 0;
+    let claimsCreated = 0;
+    let changeAlertsQueued = 0;
+    const reviewQueueClaimIds: string[] = [];
+    const auditEventIds: string[] = [];
+
+    const existingCorpus = Array.from(this.politicians.values()).map((p) => ({
+      ...p,
+      stateCode: p.stateId ? this.states.get(p.stateId)?.code : undefined,
+    }));
+
+    for (const rec of params.records) {
+      const state = this.findOrCreateState(rec.politician.stateCode, rec.politician.stateName);
+      const party = this.findOrCreateParty(rec.politician.partyName, rec.politician.partyAbbreviation);
+      const constituency = this.findOrCreateConstituency(
+        rec.politician.constituencyName,
+        state?.id,
+        rec.politician.house
+      );
+      const office = this.findOrCreateOffice(rec.politician.currentOffice);
+
+      const resolution = entityResolutionEngine.resolve(
+        {
+          name: rec.politician.canonicalName,
+          officialIdentifier: rec.politician.officialIdentifier,
+          stateId: state?.id,
+          stateCode: state?.code,
+          constituency: constituency?.name,
+          house: rec.politician.house,
+          partyAbbreviation: party?.abbreviation,
+          dateOfBirth: rec.politician.dateOfBirth,
+        },
+        existingCorpus
+      );
+
+      let targetPoliticianId: string;
+
+      if (
+        (resolution.status === "EXACT_MATCH" || resolution.status === "CONFIDENT_MATCH") &&
+        resolution.matchedPoliticianId
+      ) {
+        targetPoliticianId = resolution.matchedPoliticianId;
+        matchedExisting++;
+
+        // Change detection (THREAT_MODEL T10): if office differs from current verified profile, queue change alert!
+        const existingProfile = this.getProfile(targetPoliticianId);
+        if (
+          existingProfile &&
+          rec.politician.currentOffice &&
+          existingProfile.currentOffice.toLowerCase() !== rec.politician.currentOffice.toLowerCase()
+        ) {
+          const changeClaim: Claim = {
+            id: uuidv4(),
+            politicianId: targetPoliticianId,
+            fieldName: "office_change_detected",
+            valueJson: {
+              previousOffice: existingProfile.currentOffice,
+              incomingOffice: rec.politician.currentOffice,
+              snapshotId: params.snapshotId,
+            },
+            sourceId: params.sourceId,
+            verificationStatus: "PENDING_REVIEW",
+            verifiedAt: null,
+            reviewedBy: null,
+          };
+          this.claims.set(changeClaim.id, changeClaim);
+          reviewQueueClaimIds.push(changeClaim.id);
+          claimsCreated++;
+          changeAlertsQueued++;
+
+          const evt = this.appendAuditEvent(
+            params.actorId,
+            "FLAG_CHANGE_DETECTED",
+            "CLAIM",
+            changeClaim.id,
+            { currentOffice: existingProfile.currentOffice },
+            changeClaim
+          );
+          auditEventIds.push(evt.id);
+        }
+      } else {
+        // Create distinct candidate entity (never silently merge uncertain matches!)
+        const baseSlug = rec.politician.displayName
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "");
+        const uniqueSlug = Array.from(this.politicians.values()).some((p) => p.slug === baseSlug)
+          ? `${baseSlug}-${uuidv4().slice(0, 6)}`
+          : baseSlug;
+
+        const now = new Date().toISOString();
+        const newPol: Politician = {
+          id: uuidv4(),
+          canonicalName: rec.politician.canonicalName,
+          displayName: rec.politician.displayName,
+          slug: uniqueSlug,
+          gender: rec.politician.gender ?? null,
+          dateOfBirth: rec.politician.dateOfBirth ?? null,
+          stateId: state?.id ?? null,
+          currentStatus: "Pending Verification",
+          createdAt: now,
+          updatedAt: now,
+        };
+        this.politicians.set(newPol.id, newPol);
+        existingCorpus.push({ ...newPol, stateCode: state?.code });
+        targetPoliticianId = newPol.id;
+        newEntitiesCreated++;
+
+        const evt = this.appendAuditEvent(
+          params.actorId,
+          "INGEST_NEW_POLITICIAN_CANDIDATE",
+          "POLITICIAN",
+          newPol.id,
+          null,
+          { politician: newPol, snapshotId: params.snapshotId }
+        );
+        auditEventIds.push(evt.id);
+
+        if (resolution.status === "POSSIBLE_MATCH_NEEDS_REVIEW" && resolution.matchedPoliticianId) {
+          possibleMatchesQueued++;
+          const mergeCandidateClaim: Claim = {
+            id: uuidv4(),
+            politicianId: targetPoliticianId,
+            fieldName: "entity_resolution_candidate",
+            valueJson: {
+              suspectedExistingPoliticianId: resolution.matchedPoliticianId,
+              confidence: resolution.confidence,
+              reasons: resolution.reasons,
+              snapshotId: params.snapshotId,
+            },
+            sourceId: params.sourceId,
+            verificationStatus: "PENDING_REVIEW",
+            verifiedAt: null,
+            reviewedBy: null,
+          };
+          this.claims.set(mergeCandidateClaim.id, mergeCandidateClaim);
+          reviewQueueClaimIds.push(mergeCandidateClaim.id);
+          claimsCreated++;
+        }
+      }
+
+      // Queue term if provided
+      if (rec.term) {
+        const term: PoliticalTerm = {
+          id: uuidv4(),
+          politicianId: targetPoliticianId,
+          officeId: office?.id ?? null,
+          partyId: party?.id ?? null,
+          constituencyId: constituency?.id ?? null,
+          house: rec.term.house || rec.politician.house || null,
+          startDate: rec.term.startDate ?? null,
+          endDate: rec.term.endDate ?? null,
+          sourceId: params.sourceId,
+        };
+        this.terms.set(term.id, term);
+      }
+
+      // Queue election & affidavit if provided
+      let electionId: string | null = null;
+      if (rec.electionResult || rec.affidavit) {
+        const year = rec.electionResult?.year || rec.affidavit?.electionYear || 2024;
+        const house = rec.electionResult?.house || rec.politician.house || "Lok Sabha";
+        let election = Array.from(this.elections.values()).find(
+          (e) => e.year === year && e.house.toLowerCase() === house.toLowerCase()
+        );
+        if (!election) {
+          election = {
+            id: uuidv4(),
+            electionType: rec.electionResult?.electionType || `Election (${house})`,
+            year,
+            house,
+            stateId: state?.id ?? null,
+          };
+          this.elections.set(election.id, election);
+        }
+        electionId = election.id;
+      }
+
+      if (rec.electionResult && electionId) {
+        const er: ElectionResult = {
+          id: uuidv4(),
+          electionId,
+          politicianId: targetPoliticianId,
+          constituencyId: constituency?.id ?? null,
+          partyId: party?.id ?? null,
+          votes: rec.electionResult.votes ?? null,
+          votePercentage: rec.electionResult.votePercentage ?? null,
+          rank: rec.electionResult.rank ?? null,
+          result: rec.electionResult.result ?? null,
+          sourceId: params.sourceId,
+        };
+        this.electionResults.set(er.id, er);
+      }
+
+      if (rec.affidavit && electionId) {
+        const affidavit: Affidavit = {
+          id: uuidv4(),
+          politicianId: targetPoliticianId,
+          electionId,
+          education: rec.affidavit.education ?? null,
+          occupation: rec.affidavit.occupation ?? null,
+          declaredAssets: rec.affidavit.declaredAssets ?? null,
+          declaredLiabilities: rec.affidavit.declaredLiabilities ?? null,
+          sourceId: params.sourceId,
+        };
+        this.affidavits.set(affidavit.id, affidavit);
+
+        if (rec.affidavit.education) {
+          const ed: EducationRecord = {
+            id: uuidv4(),
+            politicianId: targetPoliticianId,
+            qualification: rec.affidavit.education,
+            institution: null,
+            year: String(rec.affidavit.electionYear),
+            sourceId: params.sourceId,
+          };
+          this.educationRecords.set(ed.id, ed);
+        }
+
+        if (rec.affidavit.pendingCases !== undefined || rec.affidavit.notes) {
+          const ld: LegalDisclosure = {
+            id: uuidv4(),
+            affidavitId: affidavit.id,
+            pendingCases: rec.affidavit.pendingCases ?? 0,
+            convictions: rec.affidavit.convictions ?? 0,
+            notes: rec.affidavit.notes ?? null,
+            sourceId: params.sourceId,
+          };
+          this.legalDisclosures.set(ld.id, ld);
+        }
+      }
+
+      if (rec.parliamentaryActivity) {
+        const pa: ParliamentaryActivity = {
+          id: uuidv4(),
+          politicianId: targetPoliticianId,
+          house: rec.parliamentaryActivity.house,
+          termYear: rec.parliamentaryActivity.termYear,
+          attendancePercentage: rec.parliamentaryActivity.attendancePercentage,
+          questionsAsked: rec.parliamentaryActivity.questionsAsked,
+          debatesParticipated: rec.parliamentaryActivity.debatesParticipated,
+          billsIntroduced: rec.parliamentaryActivity.billsIntroduced,
+          sourceId: params.sourceId,
+        };
+        this.parliamentaryActivity.set(pa.id, pa);
+      }
+
+      // All ingested factual claims enter as PENDING_REVIEW for admin verification
+      for (const cl of rec.claims) {
+        const newClaim: Claim = {
+          id: uuidv4(),
+          politicianId: targetPoliticianId,
+          fieldName: cl.fieldName,
+          valueJson: cl.valueJson,
+          sourceId: params.sourceId,
+          verificationStatus: "PENDING_REVIEW",
+          verifiedAt: null,
+          reviewedBy: null,
+        };
+        this.claims.set(newClaim.id, newClaim);
+        reviewQueueClaimIds.push(newClaim.id);
+        claimsCreated++;
+      }
+
+      const ingestAudit = this.appendAuditEvent(
+        params.actorId,
+        "INGEST_RECORDS_TO_REVIEW_QUEUE",
+        "POLITICIAN",
+        targetPoliticianId,
+        null,
+        {
+          snapshotId: params.snapshotId,
+          externalRecordKey: rec.externalRecordKey,
+          resolutionStatus: resolution.status,
+          claimsCreated: rec.claims.length,
+        }
+      );
+      auditEventIds.push(ingestAudit.id);
+    }
+
+    return {
+      matchedExisting,
+      possibleMatchesQueued,
+      newEntitiesCreated,
+      claimsCreated,
+      changeAlertsQueued,
+      reviewQueueClaimIds,
+      auditEventIds,
     };
   }
 
@@ -555,17 +1379,25 @@ export class CivicDataRepository {
 
     this.claims.set(claimId, claim);
 
+    // Refresh parent politician freshness timestamp & promote pending verification status
+    const pol = this.politicians.get(claim.politicianId);
+    if (pol && newStatus === "VERIFIED") {
+      this.politicians.set(pol.id, {
+        ...pol,
+        currentStatus: pol.currentStatus === "Pending Verification" ? "In Office" : pol.currentStatus,
+        updatedAt: claim.verifiedAt,
+      });
+    }
+
     // Create Audit Event
-    this.auditEvents.push({
-      id: uuidv4(),
+    this.appendAuditEvent(
       actorId,
-      action: "VERIFY_CLAIM",
-      entityType: "CLAIM",
-      entityId: claimId,
-      beforeJson: before,
-      afterJson: { ...claim, notes },
-      createdAt: new Date().toISOString(),
-    });
+      "VERIFY_CLAIM",
+      "CLAIM",
+      claimId,
+      before,
+      { ...claim, notes }
+    );
 
     return claim;
   }

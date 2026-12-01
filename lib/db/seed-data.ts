@@ -1,4 +1,6 @@
-import { State, PoliticalParty, Constituency, Office, Politician, Source, Claim, PoliticalTerm, Election, ElectionResult, Affidavit, LegalDisclosure, EducationRecord, ParliamentaryActivity } from "./types";
+import { State, PoliticalParty, Constituency, Office, Politician, Source, Claim, PoliticalTerm, Election, ElectionResult, Affidavit, LegalDisclosure, EducationRecord, ParliamentaryActivity, PoliticianReferenceImage } from "./types";
+import { InternalReferenceEmbedding } from "../identify/types";
+import { CANONICAL_REFERENCE_VECTORS } from "../identify/provider";
 
 /**
  * Verified Seed Dataset (Development & Demonstration Fixtures)
@@ -409,5 +411,96 @@ export const SEED_PARLIAMENTARY_ACTIVITY: ParliamentaryActivity[] = [
     debatesParticipated: 12,
     billsIntroduced: 0,
     sourceId: "50000000-0000-0000-0000-000000000002",
+  },
+];
+
+// 14. Structured Education Records (Derived strictly from ECI Candidate Affidavits)
+export const SEED_EDUCATION_RECORDS: EducationRecord[] = [
+  {
+    id: "e0000000-0000-0000-0000-000000000001",
+    politicianId: "60000000-0000-0000-0000-000000000001",
+    qualification: "Master of Arts (M.A.) in Political Science",
+    institution: "Gujarat University",
+    year: "1983",
+    sourceId: "50000000-0000-0000-0000-000000000001",
+  },
+  {
+    id: "e0000000-0000-0000-0000-000000000002",
+    politicianId: "60000000-0000-0000-0000-000000000002",
+    qualification: "M.Phil in Development Studies",
+    institution: "Trinity College, University of Cambridge",
+    year: "1995",
+    sourceId: "50000000-0000-0000-0000-000000000001",
+  },
+];
+
+// 15. Approved Official Reference Images & Embeddings (Strictly Tier 1 Official Portraits)
+export const SEED_REFERENCE_IMAGES: PoliticianReferenceImage[] = [
+  {
+    id: "f0000000-0000-0000-0000-000000000001",
+    politicianId: "60000000-0000-0000-0000-000000000001",
+    storageKey: "ref-portraits/narendra-modi-pmo-official.jpg",
+    sourceId: "50000000-0000-0000-0000-000000000003",
+    approved: true,
+    createdAt: "2024-06-10T00:00:00Z",
+  },
+  {
+    id: "f0000000-0000-0000-0000-000000000002",
+    politicianId: "60000000-0000-0000-0000-000000000002",
+    storageKey: "ref-portraits/rahul-gandhi-sansad-official.jpg",
+    sourceId: "50000000-0000-0000-0000-000000000002",
+    approved: true,
+    createdAt: "2024-06-26T00:00:00Z",
+  },
+  {
+    id: "f0000000-0000-0000-0000-000000000003",
+    politicianId: "60000000-0000-0000-0000-000000000003",
+    storageKey: "ref-portraits/droupadi-murmu-rashtrapati-official.jpg",
+    sourceId: "50000000-0000-0000-0000-000000000004",
+    approved: true,
+    createdAt: "2024-06-10T00:00:00Z",
+  },
+  {
+    id: "f0000000-0000-0000-0000-000000000004",
+    politicianId: "60000000-0000-0000-0000-000000000004",
+    storageKey: "ref-portraits/arvind-kejriwal-assembly-official.jpg",
+    sourceId: "50000000-0000-0000-0000-000000000005",
+    approved: true,
+    createdAt: "2024-06-10T00:00:00Z",
+  },
+];
+
+export const SEED_FACE_EMBEDDINGS: InternalReferenceEmbedding[] = [
+  {
+    id: "f1000000-0000-0000-0000-000000000001",
+    referenceImageId: "f0000000-0000-0000-0000-000000000001",
+    politicianId: "60000000-0000-0000-0000-000000000001",
+    modelVersion: "netalens-face-eval-v1",
+    embedding: CANONICAL_REFERENCE_VECTORS["narendra-modi"],
+    createdAt: "2024-06-10T00:00:00Z",
+  },
+  {
+    id: "f1000000-0000-0000-0000-000000000002",
+    referenceImageId: "f0000000-0000-0000-0000-000000000002",
+    politicianId: "60000000-0000-0000-0000-000000000002",
+    modelVersion: "netalens-face-eval-v1",
+    embedding: CANONICAL_REFERENCE_VECTORS["rahul-gandhi"],
+    createdAt: "2024-06-26T00:00:00Z",
+  },
+  {
+    id: "f1000000-0000-0000-0000-000000000003",
+    referenceImageId: "f0000000-0000-0000-0000-000000000003",
+    politicianId: "60000000-0000-0000-0000-000000000003",
+    modelVersion: "netalens-face-eval-v1",
+    embedding: CANONICAL_REFERENCE_VECTORS["droupadi-murmu"],
+    createdAt: "2024-06-10T00:00:00Z",
+  },
+  {
+    id: "f1000000-0000-0000-0000-000000000004",
+    referenceImageId: "f0000000-0000-0000-0000-000000000004",
+    politicianId: "60000000-0000-0000-0000-000000000004",
+    modelVersion: "netalens-face-eval-v1",
+    embedding: CANONICAL_REFERENCE_VECTORS["arvind-kejriwal"],
+    createdAt: "2024-06-10T00:00:00Z",
   },
 ];

@@ -9,12 +9,13 @@ import {
   FileText,
   ExternalLink,
   Award,
-  Vote,
   Clock,
   ArrowLeft,
 } from "lucide-react";
 import { PublicDisclosuresView } from "@/components/politician/PublicDisclosuresView";
 import { ParliamentRecordSection } from "@/components/politician/ParliamentRecordSection";
+import { ElectionResultsView } from "@/components/politician/ElectionResultsView";
+import { CivicAssistant } from "@/components/ai/CivicAssistant";
 
 export const dynamic = "force-dynamic";
 
@@ -125,78 +126,24 @@ export default async function PoliticianProfilePage({ params }: ProfilePageProps
       <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-3">
         {/* Left Column: Disclosures & Elections */}
         <div className="space-y-8 lg:col-span-2">
-          {/* Sworn Public Disclosures (Form 26 Affidavits) */}
-          <PublicDisclosuresView affidavits={profile.affidavits} />
+          {/* Sworn Public Disclosures (Form 26 Affidavits & Education) */}
+          <PublicDisclosuresView
+            affidavits={profile.affidavits}
+            educationRecords={profile.educationRecords}
+            summary={profile.affidavitSummary}
+          />
+
+          {/* Election History Section */}
+          <ElectionResultsView
+            elections={profile.elections}
+            summary={profile.electionSummary}
+          />
 
           {/* Parliamentary & Legislative Activity */}
           <ParliamentRecordSection records={profile.parliamentaryActivity} />
 
-          {/* Election History Section */}
-          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-              <div className="flex items-center gap-2">
-                <Vote className="h-5 w-5 text-navy-900" />
-                <h2 className="text-lg font-bold text-navy-900">Election Outcomes & Results</h2>
-              </div>
-              <span className="text-xs text-slate-500">Official ECI Return of Election</span>
-            </div>
-
-            {profile.elections.length > 0 ? (
-              <div className="mt-6 space-y-4">
-                {profile.elections.map((result) => (
-                  <div key={result.id} className="rounded-lg border border-slate-200 p-4">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-bold text-navy-900">
-                        {result.electionType} ({result.electionYear})
-                      </span>
-                      <span
-                        className={`rounded px-2 py-0.5 text-xs font-bold ${
-                          result.result === "WON"
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-slate-100 text-slate-800"
-                        }`}
-                      >
-                        {result.result}
-                      </span>
-                    </div>
-
-                    <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 text-xs text-slate-600">
-                      <div>
-                        <span className="text-slate-400">Total Votes:</span>
-                        <div className="font-semibold text-slate-800">
-                          {result.votes ? Number(result.votes).toLocaleString("en-IN") : "N/A"}
-                        </div>
-                      </div>
-                      <div>
-                        <span className="text-slate-400">Vote Percentage:</span>
-                        <div className="font-semibold text-slate-800">{result.votePercentage}%</div>
-                      </div>
-                      <div>
-                        <span className="text-slate-400">Rank:</span>
-                        <div className="font-semibold text-slate-800">#{result.rank || 1}</div>
-                      </div>
-                    </div>
-
-                    {result.sourceUrl && (
-                      <div className="mt-3 border-t border-slate-100 pt-2 text-right">
-                        <a
-                          href={result.sourceUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] text-navy-800 hover:underline"
-                        >
-                          <span>ECI Source Document</span>
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="mt-4 text-xs text-slate-500">No verified election results recorded.</p>
-            )}
-          </section>
+          {/* Retrieval-Grounded Civic Q&A */}
+          <CivicAssistant politicianId={profile.id} politicianName={profile.displayName} />
         </div>
 
         {/* Right Column: Timeline & Sources */}

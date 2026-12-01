@@ -3,6 +3,7 @@ import { successResponse, errorResponse } from "@/lib/api/response";
 import { extractRequestId } from "@/lib/api/request";
 import { civicRepo } from "@/lib/db/repository";
 import { VerificationStatus } from "@/lib/db/types";
+import { authorizeAdminRequest } from "@/lib/security/admin-auth";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,17 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const requestId = extractRequestId(request);
+  const auth = authorizeAdminRequest(request);
+  if (!auth.authorized) {
+    return errorResponse(
+      auth.errorCode || "UNAUTHORIZED",
+      auth.message || "Admin access required.",
+      auth.statusCode || 401,
+      undefined,
+      { requestId }
+    );
+  }
+
   const { id: claimId } = await params;
 
   if (!claimId) {
