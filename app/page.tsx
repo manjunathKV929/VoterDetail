@@ -6,10 +6,8 @@ import {
   ShieldCheck,
   FileCheck,
   Scale,
-  ExternalLink,
   CheckCircle2,
   AlertCircle,
-  HelpCircle,
 } from "lucide-react";
 
 export default function HomePage() {

@@ -89,7 +89,7 @@ export class EntityResolutionEngine {
    */
   public resolve(
     candidate: CandidateAttributes,
-    existingPoliticians: Array<Politician & { stateCode?: string; terms?: any[] }>
+    existingPoliticians: Array<Politician & { stateCode?: string; terms?: unknown[] }>
   ): ResolutionResult {
     const reasons: string[] = [];
 
@@ -109,7 +109,6 @@ export class EntityResolutionEngine {
       }
     }
 
-    const candidateNormName = normalizePoliticianName(candidate.name);
     let bestCandidate: { politician: (typeof existingPoliticians)[0]; score: number; reasons: string[] } | null = null;
 
     for (const existing of existingPoliticians) {

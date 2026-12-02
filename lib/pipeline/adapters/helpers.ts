@@ -2,15 +2,24 @@
  * Shared parsing utilities for Tier 1 / Tier 2 source adapters.
  */
 
-export function coerceInputRows(rawInput: unknown, containerKeys: string[] = ["records"]): Record<string, any>[] {
+export type RawAdapterRow = Record<string, unknown>;
+
+export function optStr(val: unknown): string | null {
+  if (val === null || val === undefined) return null;
+  const s = String(val).trim();
+  return s.length > 0 ? s : null;
+}
+
+export function coerceInputRows(rawInput: unknown, containerKeys: string[] = ["records"]): RawAdapterRow[] {
   if (Array.isArray(rawInput)) {
-    return rawInput.filter((item): item is Record<string, any> => Boolean(item) && typeof item === "object");
+    return rawInput.filter((item): item is RawAdapterRow => Boolean(item) && typeof item === "object");
   }
   if (rawInput && typeof rawInput === "object") {
-    const obj = rawInput as Record<string, any>;
+    const obj = rawInput as RawAdapterRow;
     for (const key of containerKeys) {
-      if (Array.isArray(obj[key])) {
-        return obj[key].filter((item: unknown): item is Record<string, any> => Boolean(item) && typeof item === "object");
+      const candidate = obj[key];
+      if (Array.isArray(candidate)) {
+        return candidate.filter((item): item is RawAdapterRow => Boolean(item) && typeof item === "object");
       }
     }
     return [obj];

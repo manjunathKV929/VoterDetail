@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
       query: searchResults.query,
       totalMatches: searchResults.totalMatches,
     });
-  } catch (error: any) {
+  } catch {
     return errorResponse(
       "INTERNAL_ERROR",
       "An unexpected error occurred during search.",

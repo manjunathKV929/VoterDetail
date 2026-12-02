@@ -31,7 +31,7 @@ class MemoryDatabaseRepository {
         provider: hasPostgresUrl ? "postgresql" : "in-memory-civic-store",
         latencyMs: Math.max(1, Date.now() - startTime),
       };
-    } catch (err: any) {
+    } catch {
       return {
         healthy: false,
         provider: "unknown",

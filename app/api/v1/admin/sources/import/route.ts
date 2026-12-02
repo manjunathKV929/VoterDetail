@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
       },
       201
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (error instanceof PipelineValidationError) {
       return errorResponse(
         error.code,

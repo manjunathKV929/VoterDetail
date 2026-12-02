@@ -108,7 +108,7 @@ export function validateNormalizedRecord(
   }
 
   // 4. Affidavit & financial data-quality rules (TEST_PLAN.md §5)
-  let sanitizedNotes = sanitizeUntrustedText(record.affidavit?.notes);
+  const sanitizedNotes = sanitizeUntrustedText(record.affidavit?.notes);
   if (record.affidavit) {
     const { electionYear, declaredAssets, declaredLiabilities, pendingCases, convictions } = record.affidavit;
 

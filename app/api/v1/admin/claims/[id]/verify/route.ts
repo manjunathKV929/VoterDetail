@@ -59,7 +59,7 @@ export async function POST(
       },
       { requestId }
     );
-  } catch (error: any) {
+  } catch {
     return errorResponse("INTERNAL_ERROR", "Failed to update claim verification status.", 500, undefined, { requestId });
   }
 }

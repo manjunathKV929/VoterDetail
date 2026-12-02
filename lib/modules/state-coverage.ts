@@ -1,4 +1,4 @@
-import { PoliticalTerm, Politician, State } from "../db/types";
+import { PoliticalTerm } from "../db/types";
 
 export type OfficeRoleCategory =
   | "CHIEF_MINISTER"

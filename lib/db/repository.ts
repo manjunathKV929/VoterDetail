@@ -1062,8 +1062,8 @@ export class CivicDataRepository {
     action: string,
     entityType: string,
     entityId: string | null,
-    beforeJson: any,
-    afterJson: any
+    beforeJson: unknown,
+    afterJson: unknown
   ): AuditEvent {
     const event: AuditEvent = {
       id: uuidv4(),

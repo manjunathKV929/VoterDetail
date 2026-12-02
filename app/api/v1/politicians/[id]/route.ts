@@ -24,7 +24,7 @@ export async function GET(
     }
 
     return successResponse(profile, { requestId });
-  } catch (error: any) {
+  } catch {
     return errorResponse("INTERNAL_ERROR", "Failed to retrieve politician profile.", 500, undefined, { requestId });
   }
 }

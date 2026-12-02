@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
       nextCursor: result.nextCursor,
       total: result.total,
     });
-  } catch (error: any) {
+  } catch {
     return errorResponse(
       "INTERNAL_ERROR",
       "An unexpected error occurred while searching politicians.",

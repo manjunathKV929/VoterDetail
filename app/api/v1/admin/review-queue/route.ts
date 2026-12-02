@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
       auditEvents,
       snapshots,
     });
-  } catch (error: any) {
+  } catch {
     return errorResponse("INTERNAL_ERROR", "Failed to load verification review queue.", 500, undefined, { requestId });
   }
 }

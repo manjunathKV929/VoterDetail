@@ -66,7 +66,7 @@ export interface Claim {
   id: string;
   politicianId: string;
   fieldName: string;
-  valueJson: any;
+  valueJson: unknown;
   sourceId: string;
   verificationStatus: VerificationStatus;
   verifiedAt?: string | null;
@@ -162,7 +162,7 @@ export interface AuditEvent {
   action: string;
   entityType: string;
   entityId?: string | null;
-  beforeJson?: any;
-  afterJson?: any;
+  beforeJson?: unknown;
+  afterJson?: unknown;
   createdAt: string;
 }

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ShieldCheck, ExternalLink } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 
 export function Footer() {
   return (

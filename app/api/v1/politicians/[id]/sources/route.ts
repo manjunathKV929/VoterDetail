@@ -23,7 +23,7 @@ export async function GET(
       requestId,
       count: sources.length,
     });
-  } catch (error: any) {
+  } catch {
     return errorResponse("INTERNAL_ERROR", "Failed to retrieve politician sources.", 500, undefined, { requestId });
   }
 }

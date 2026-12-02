@@ -1,5 +1,5 @@
 import { SEED_SOURCES } from "@/lib/db/seed-data";
-import { ShieldCheck, ExternalLink, CheckCircle2, AlertTriangle, FileText, Database } from "lucide-react";
+import { ShieldCheck, ExternalLink, CheckCircle2, FileText, Database } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 

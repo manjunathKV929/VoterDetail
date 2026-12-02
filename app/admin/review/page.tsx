@@ -19,7 +19,7 @@ interface ReviewItem {
   politicianId: string;
   politicianName: string;
   fieldName: string;
-  valueJson: any;
+  valueJson: unknown;
   sourceId: string;
   sourceName: string;
   sourceUrl: string;
@@ -33,7 +33,7 @@ interface AuditLogItem {
   entityId: string | null;
   actorId: string | null;
   createdAt: string;
-  afterJson: any;
+  afterJson: unknown;
 }
 
 interface SnapshotSummary {
@@ -102,7 +102,7 @@ export default function AdminReviewPage() {
       if (qData.meta?.snapshots) {
         setSnapshots(qData.meta.snapshots);
       }
-    } catch (e) {
+    } catch {
       setMessage({ type: "error", text: "Failed to load verification queue and audit logs." });
     } finally {
       setLoading(false);
@@ -244,7 +244,9 @@ export default function AdminReviewPage() {
               <select
                 id="adapterId"
                 value={adapterId}
-                onChange={(e) => setAdapterId(e.target.value as any)}
+                onChange={(e) =>
+                  setAdapterId(e.target.value as "eci-affidavit" | "digital-sansad" | "state-legislature")
+                }
                 className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-navy-700 focus:outline-none"
               >
                 <option value="eci-affidavit">ECI Candidate Affidavit (Form 26)</option>

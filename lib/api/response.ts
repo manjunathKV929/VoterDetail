@@ -4,7 +4,7 @@ import { v4 as uuidv4 } from "uuid";
 export interface ApiResponseMeta {
   requestId: string;
   timestamp?: string;
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 export interface ApiResponseSuccess<T> {
@@ -22,7 +22,7 @@ export interface ApiResponseError {
   error: {
     code: string;
     message: string;
-    details?: ApiErrorDetail[] | any;
+    details?: ApiErrorDetail[] | unknown;
   };
   meta: ApiResponseMeta;
 }
@@ -62,7 +62,7 @@ export function errorResponse(
   code: string,
   message: string,
   status = 400,
-  details?: any,
+  details?: unknown,
   meta: Partial<ApiResponseMeta> = {}
 ): NextResponse<ApiResponseError> {
   const requestId = meta.requestId || uuidv4();

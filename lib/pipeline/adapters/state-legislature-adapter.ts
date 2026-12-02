@@ -1,6 +1,6 @@
 import { NormalizedIngestRecord, SourceAdapter } from "../types";
 import { normalizePoliticianName } from "../../resolution/entity-resolution";
-import { coerceInputRows, stripDisplayHonorifics } from "./helpers";
+import { coerceInputRows, optStr, stripDisplayHonorifics } from "./helpers";
 
 /**
  * Tier 1 Adapter: State Legislature / State Gazette Records
@@ -43,21 +43,21 @@ export const stateLegislatureAdapter: SourceAdapter = {
         politician: {
           canonicalName: cleanName || rawName,
           displayName: cleanName || rawName,
-          officialIdentifier: row.state_member_id || row.officialIdentifier || null,
-          stateCode: row.state_code || row.stateCode ? String(row.state_code || row.stateCode).trim().toUpperCase() : null,
+          officialIdentifier: optStr(row.state_member_id ?? row.officialIdentifier),
+          stateCode: optStr(row.state_code ?? row.stateCode)?.toUpperCase() || null,
           stateName,
-          constituencyName: row.constituency ? String(row.constituency).trim() : null,
+          constituencyName: optStr(row.constituency),
           house,
-          partyName: row.party ? String(row.party).trim() : null,
-          partyAbbreviation: row.party_abbr || row.partyAbbreviation || null,
+          partyName: optStr(row.party),
+          partyAbbreviation: optStr(row.party_abbr ?? row.partyAbbreviation),
           currentOffice: officeName,
-          currentStatus: row.current_status || "In Office",
+          currentStatus: optStr(row.current_status) || "In Office",
         },
         term: {
           officeName,
           house,
-          startDate: row.start_date || row.startDate || null,
-          endDate: row.end_date || row.endDate || null,
+          startDate: optStr(row.start_date ?? row.startDate),
+          endDate: optStr(row.end_date ?? row.endDate),
         },
         claims,
       };

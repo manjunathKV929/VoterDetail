@@ -59,7 +59,7 @@ export async function PATCH(
       },
       { requestId }
     );
-  } catch (error: any) {
+  } catch {
     return errorResponse("INTERNAL_ERROR", "Failed to update politician record.", 500, undefined, { requestId });
   }
 }

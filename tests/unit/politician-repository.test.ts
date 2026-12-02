@@ -67,6 +67,6 @@ describe("CivicDataRepository", () => {
     const auditLogs = repo.getAuditEvents(claimToVerify.id);
     expect(auditLogs.length).toBeGreaterThan(0);
     expect(auditLogs[0].action).toBe("VERIFY_CLAIM");
-    expect(auditLogs[0].afterJson.verificationStatus).toBe("VERIFIED");
+    expect((auditLogs[0].afterJson as { verificationStatus?: string }).verificationStatus).toBe("VERIFIED");
   });
 });

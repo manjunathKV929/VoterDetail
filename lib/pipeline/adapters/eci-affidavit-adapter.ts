@@ -1,6 +1,6 @@
 import { NormalizedIngestRecord, SourceAdapter } from "../types";
 import { normalizePoliticianName } from "../../resolution/entity-resolution";
-import { coerceInputRows, stripDisplayHonorifics } from "./helpers";
+import { coerceInputRows, optStr, stripDisplayHonorifics } from "./helpers";
 
 /**
  * Tier 1 Adapter: Election Commission of India (ECI) Candidate & Form 26 Affidavit Parser
@@ -73,17 +73,20 @@ export const eciAffidavitAdapter: SourceAdapter = {
         politician: {
           canonicalName: cleanDisplay || rawName,
           displayName: cleanDisplay || rawName,
-          officialIdentifier: row.eci_candidate_id || row.officialIdentifier || null,
-          gender: row.gender ? String(row.gender).trim() : null,
-          dateOfBirth: row.date_of_birth || row.dateOfBirth || null,
+          officialIdentifier: optStr(row.eci_candidate_id ?? row.officialIdentifier),
+          gender: optStr(row.gender),
+          dateOfBirth: optStr(row.date_of_birth ?? row.dateOfBirth),
           stateCode,
           stateName,
           constituencyName,
           house,
           partyName,
           partyAbbreviation: partyAbbr,
-          currentOffice: row.current_office || row.office || (row.result === "WON" ? `Member of ${house}` : null),
-          currentStatus: row.result === "WON" ? "In Office" : row.current_status || null,
+          currentOffice:
+            optStr(row.current_office ?? row.office) ||
+            (optStr(row.result)?.toUpperCase() === "WON" ? `Member of ${house}` : null),
+          currentStatus:
+            optStr(row.result)?.toUpperCase() === "WON" ? "In Office" : optStr(row.current_status),
         },
         electionResult: row.votes !== undefined || row.result
           ? {
@@ -91,7 +94,12 @@ export const eciAffidavitAdapter: SourceAdapter = {
               year: electionYear,
               house,
               votes: row.votes !== undefined ? Number(row.votes) : null,
-              votePercentage: row.vote_percentage ?? row.votePercentage ?? null,
+              votePercentage:
+                typeof row.vote_percentage === "number" || typeof row.vote_percentage === "string"
+                  ? row.vote_percentage
+                  : typeof row.votePercentage === "number" || typeof row.votePercentage === "string"
+                  ? row.votePercentage
+                  : null,
               rank: row.rank !== undefined ? Number(row.rank) : null,
               result: row.result ? String(row.result).toUpperCase() : null,
             }
