@@ -15,6 +15,7 @@ export const SEED_STATES: State[] = [
   { id: "10000000-0000-0000-0000-000000000003", name: "Odisha", code: "OD" },
   { id: "10000000-0000-0000-0000-000000000004", name: "Kerala", code: "KL" },
   { id: "10000000-0000-0000-0000-000000000005", name: "Gujarat", code: "GJ" },
+  { id: "10000000-0000-0000-0000-000000000006", name: "Jharkhand", code: "JH" },
 ];
 
 // 2. Political Parties
@@ -74,6 +75,9 @@ export const SEED_OFFICES: Office[] = [
   { id: "40000000-0000-0000-0000-000000000003", name: "Leader of the Opposition (Lok Sabha)", level: "Union Legislative" },
   { id: "40000000-0000-0000-0000-000000000004", name: "President of India", level: "Head of State" },
   { id: "40000000-0000-0000-0000-000000000005", name: "Member of Legislative Assembly (Delhi)", level: "State Legislative" },
+  { id: "40000000-0000-0000-0000-000000000006", name: "Chief Minister of Gujarat", level: "State Executive" },
+  { id: "40000000-0000-0000-0000-000000000007", name: "Chief Minister of Delhi", level: "State Executive" },
+  { id: "40000000-0000-0000-0000-000000000008", name: "Governor of Jharkhand", level: "State Constitutional Head" },
 ];
 
 // 5. Sources (Tier 1 Official Sources)
@@ -240,6 +244,40 @@ export const SEED_TERMS: PoliticalTerm[] = [
     startDate: "2020-02-16",
     endDate: null,
     sourceId: "50000000-0000-0000-0000-000000000005",
+  },
+  // Historical State Executive & Assembly Terms
+  {
+    id: "70000000-0000-0000-0000-000000000006",
+    politicianId: "60000000-0000-0000-0000-000000000001",
+    officeId: "40000000-0000-0000-0000-000000000006",
+    partyId: "20000000-0000-0000-0000-000000000001",
+    constituencyId: null,
+    house: "Gujarat Legislative Assembly",
+    startDate: "2001-10-07",
+    endDate: "2014-05-22",
+    sourceId: "50000000-0000-0000-0000-000000000003",
+  },
+  {
+    id: "70000000-0000-0000-0000-000000000007",
+    politicianId: "60000000-0000-0000-0000-000000000004",
+    officeId: "40000000-0000-0000-0000-000000000007",
+    partyId: "20000000-0000-0000-0000-000000000003",
+    constituencyId: "30000000-0000-0000-0000-000000000003",
+    house: "Delhi Legislative Assembly",
+    startDate: "2015-02-14",
+    endDate: "2024-09-21",
+    sourceId: "50000000-0000-0000-0000-000000000005",
+  },
+  {
+    id: "70000000-0000-0000-0000-000000000008",
+    politicianId: "60000000-0000-0000-0000-000000000003",
+    officeId: "40000000-0000-0000-0000-000000000008",
+    partyId: null,
+    constituencyId: null,
+    house: "Jharkhand Legislative Assembly",
+    startDate: "2015-05-18",
+    endDate: "2021-07-12",
+    sourceId: "50000000-0000-0000-0000-000000000004",
   },
 ];
 

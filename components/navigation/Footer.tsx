@@ -42,8 +42,23 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/states" className="hover:text-navy-900 transition">
+                  State Assemblies &amp; CMs
+                </Link>
+              </li>
+              <li>
+                <Link href="/ask" className="hover:text-navy-900 transition">
+                  Ask Grounded AI
+                </Link>
+              </li>
+              <li>
                 <Link href="/sources" className="hover:text-navy-900 transition">
                   Data Sources & Hierarchy
+                </Link>
+              </li>
+              <li>
+                <Link href="/privacy" className="hover:text-navy-900 transition">
+                  Privacy &amp; Governance
                 </Link>
               </li>
             </ul>

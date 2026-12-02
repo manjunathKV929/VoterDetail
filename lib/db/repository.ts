@@ -57,6 +57,15 @@ import {
 } from "../identify/types";
 import { defaultFaceProvider } from "../identify/provider";
 import { matchFaceAgainstApprovedReferences } from "../identify/vector-index";
+import {
+  classifyOfficeRole,
+  INDIA_STATES_AND_UTS,
+  isHistoricalTerm,
+  OfficeRoleCategory,
+  StateCoverageOverview,
+  StateLegislatureMetadata,
+  StateTermEntry,
+} from "../modules/state-coverage";
 
 export interface PoliticianSummary {
   id: string;
@@ -79,7 +88,16 @@ export interface PoliticianSummary {
 export interface PoliticianProfile extends PoliticianSummary {
   gender?: string | null;
   dateOfBirth?: string | null;
-  terms: Array<PoliticalTerm & { officeName?: string; partyName?: string; sourceName?: string; sourceUrl?: string }>;
+  terms: Array<
+    PoliticalTerm & {
+      officeName?: string;
+      partyName?: string;
+      sourceName?: string;
+      sourceUrl?: string;
+      isHistorical?: boolean;
+      roleCategory?: OfficeRoleCategory;
+    }
+  >;
   elections: EnrichedElectionResult[];
   electionSummary: ElectionSummaryMetrics;
   affidavits: EnrichedAffidavit[];
@@ -97,6 +115,7 @@ export interface PoliticianSearchParams {
   house?: string;
   constituency?: string;
   office?: string;
+  roleCategory?: OfficeRoleCategory | "HISTORICAL";
   limit?: number;
   cursor?: string;
 }
@@ -276,6 +295,7 @@ export class CivicDataRepository {
     const houseFilter = params.house?.toLowerCase().trim();
     const constituencyFilter = params.constituency?.toLowerCase().trim();
     const officeFilter = params.office?.toLowerCase().trim();
+    const roleCategoryFilter = params.roleCategory;
 
     // Check aliases
     const expandedTerms = [queryRaw, queryNorm];
@@ -307,10 +327,35 @@ export class CivicDataRepository {
     if (stateFilter) {
       list = list.filter((p) => {
         const state = p.stateId ? this.states.get(p.stateId) : null;
-        if (!state) return false;
-        return (
-          state.name.toLowerCase().includes(stateFilter) || state.code.toLowerCase() === stateFilter
-        );
+        if (
+          state &&
+          (state.name.toLowerCase().includes(stateFilter) || state.code.toLowerCase() === stateFilter)
+        ) {
+          return true;
+        }
+        // Also match if politician served a state executive/assembly term in that state (e.g., CM of Gujarat)
+        const polTerms = Array.from(this.terms.values()).filter((t) => t.politicianId === p.id);
+        return polTerms.some((t) => {
+          const officeName = (t.officeId ? this.offices.get(t.officeId)?.name : "") || "";
+          const houseName = t.house || "";
+          return (
+            officeName.toLowerCase().includes(stateFilter) ||
+            houseName.toLowerCase().includes(stateFilter)
+          );
+        });
+      });
+    }
+
+    if (roleCategoryFilter) {
+      list = list.filter((p) => {
+        const polTerms = Array.from(this.terms.values()).filter((t) => t.politicianId === p.id);
+        if (roleCategoryFilter === "HISTORICAL") {
+          return polTerms.some((t) => isHistoricalTerm(t));
+        }
+        return polTerms.some((t) => {
+          const officeName = t.officeId ? this.offices.get(t.officeId)?.name : undefined;
+          return classifyOfficeRole(officeName) === roleCategoryFilter;
+        });
       });
     }
 
@@ -454,19 +499,27 @@ export class CivicDataRepository {
     const summary = this.buildSummary(pol);
     const polTerms = Array.from(this.terms.values()).filter((t) => t.politicianId === pol.id);
 
-    // Terms enriched with source metadata
-    const termsEnriched = polTerms.map((t) => {
-      const o = t.officeId ? this.offices.get(t.officeId) : null;
-      const p = t.partyId ? this.parties.get(t.partyId) : null;
-      const s = this.sources.get(t.sourceId);
-      return {
-        ...t,
-        officeName: o?.name,
-        partyName: p?.name,
-        sourceName: s?.name,
-        sourceUrl: s?.url,
-      };
-    });
+    // Terms enriched with source metadata (current terms first, then newest startDate)
+    const termsEnriched = polTerms
+      .map((t) => {
+        const o = t.officeId ? this.offices.get(t.officeId) : null;
+        const p = t.partyId ? this.parties.get(t.partyId) : null;
+        const s = this.sources.get(t.sourceId);
+        return {
+          ...t,
+          officeName: o?.name,
+          partyName: p?.name,
+          sourceName: s?.name,
+          sourceUrl: s?.url,
+          isHistorical: isHistoricalTerm(t),
+          roleCategory: classifyOfficeRole(o?.name),
+        };
+      })
+      .sort((a, b) => {
+        if (!a.endDate && b.endDate) return -1;
+        if (a.endDate && !b.endDate) return 1;
+        return (b.startDate || "").localeCompare(a.startDate || "");
+      });
 
     // Elections enriched with constituency, party & source metadata (newest first)
     const electionsEnriched: EnrichedElectionResult[] = Array.from(this.electionResults.values())
@@ -632,6 +685,154 @@ export class CivicDataRepository {
     const right = this.getProfile(rightIdOrSlug);
     if (!left || !right) return null;
     return buildPoliticianComparison(left, right);
+  }
+
+  private termMatchesState(term: PoliticalTerm, meta: StateLegislatureMetadata): boolean {
+    const officeName = (term.officeId ? this.offices.get(term.officeId)?.name : "") || "";
+    const houseName = term.house || "";
+    const constituency = term.constituencyId ? this.constituencies.get(term.constituencyId) : null;
+    const pol = this.politicians.get(term.politicianId);
+    const registeredState =
+      (constituency?.stateId && this.states.get(constituency.stateId)) ||
+      (pol?.stateId && this.states.get(pol.stateId)) ||
+      null;
+
+    if (
+      officeName.toLowerCase().includes(meta.name.toLowerCase()) ||
+      houseName.toLowerCase().includes(meta.name.toLowerCase())
+    ) {
+      return true;
+    }
+
+    if (registeredState && !term.endDate && registeredState.code.toUpperCase() === meta.code.toUpperCase()) {
+      return true;
+    }
+
+    return Boolean(
+      constituency?.stateId &&
+        this.states.get(constituency.stateId)?.code.toUpperCase() === meta.code.toUpperCase()
+    );
+  }
+
+  private buildStateTermEntries(meta: StateLegislatureMetadata): StateTermEntry[] {
+    const entries: StateTermEntry[] = [];
+    for (const term of this.terms.values()) {
+      if (!this.termMatchesState(term, meta)) continue;
+      const pol = this.politicians.get(term.politicianId);
+      if (!pol) continue;
+      const office = term.officeId ? this.offices.get(term.officeId) : null;
+      const party = term.partyId ? this.parties.get(term.partyId) : null;
+      const constituency = term.constituencyId ? this.constituencies.get(term.constituencyId) : null;
+      const source = this.sources.get(term.sourceId);
+
+      entries.push({
+        termId: term.id,
+        politicianId: pol.id,
+        politicianSlug: pol.slug,
+        politicianName: pol.displayName,
+        officeName: office?.name || "Public Office",
+        roleCategory: classifyOfficeRole(office?.name),
+        partyName: party?.name || "Independent / Non-Partisan",
+        constituencyName: constituency?.name || meta.name,
+        house: term.house || meta.assemblyName || "Legislature",
+        startDate: term.startDate ?? null,
+        endDate: term.endDate ?? null,
+        isHistorical: isHistoricalTerm(term),
+        sourceName: source?.name || "Official Public Record",
+        sourceUrl: source?.url || meta.officialLegislaturePortal,
+      });
+    }
+
+    return entries.sort((a, b) => {
+      if (!a.isHistorical && b.isHistorical) return -1;
+      if (a.isHistorical && !b.isHistorical) return 1;
+      return (b.startDate || "").localeCompare(a.startDate || "");
+    });
+  }
+
+  /**
+   * Returns all 28 Indian States and 8 Union Territories with assembly metadata and live record counts.
+   */
+  public getStateCoverageList(): StateCoverageOverview[] {
+    return INDIA_STATES_AND_UTS.map((meta) => {
+      const regState = Array.from(this.states.values()).find(
+        (s) => s.code.toUpperCase() === meta.code.toUpperCase()
+      );
+      const constituenciesCount = regState
+        ? Array.from(this.constituencies.values()).filter((c) => c.stateId === regState.id).length
+        : 0;
+      const entries = this.buildStateTermEntries(meta);
+      const uniquePolIds = new Set(entries.map((e) => e.politicianId));
+
+      return {
+        ...meta,
+        registeredStateId: regState?.id,
+        verifiedRepresentativesCount: uniquePolIds.size,
+        chiefMinisterTermsCount: entries.filter((e) => e.roleCategory === "CHIEF_MINISTER").length,
+        ministerTermsCount: entries.filter((e) => e.roleCategory === "MINISTER").length,
+        historicalTermsCount: entries.filter((e) => e.isHistorical).length,
+        constituenciesCount,
+      };
+    });
+  }
+
+  /**
+   * Returns detailed legislature, CM, Minister, Assembly, and historical records for a State/UT code or name.
+   */
+  public getStateDetail(codeOrName: string): {
+    metadata: StateLegislatureMetadata;
+    constituencies: Constituency[];
+    representatives: PoliticianSummary[];
+    chiefMinisters: StateTermEntry[];
+    ministers: StateTermEntry[];
+    assemblyAndOtherTerms: StateTermEntry[];
+    historicalTerms: StateTermEntry[];
+    sources: Source[];
+  } | null {
+    const key = codeOrName.trim().toLowerCase();
+    const meta = INDIA_STATES_AND_UTS.find(
+      (s) => s.code.toLowerCase() === key || s.name.toLowerCase() === key || s.name.toLowerCase().replace(/\s+/g, "-") === key
+    );
+    if (!meta) return null;
+
+    const regState = Array.from(this.states.values()).find(
+      (s) => s.code.toUpperCase() === meta.code.toUpperCase()
+    );
+    const constituencies = regState
+      ? Array.from(this.constituencies.values()).filter((c) => c.stateId === regState.id)
+      : [];
+
+    const allEntries = this.buildStateTermEntries(meta);
+    const uniquePolIds = Array.from(new Set(allEntries.map((e) => e.politicianId)));
+    const representatives = uniquePolIds
+      .map((id) => this.politicians.get(id))
+      .filter((p): p is Politician => Boolean(p))
+      .map((p) => this.buildSummary(p));
+
+    const sourceIds = new Set<string>();
+    for (const term of this.terms.values()) {
+      if (this.termMatchesState(term, meta)) {
+        sourceIds.add(term.sourceId);
+      }
+    }
+    const sources: Source[] = [];
+    for (const sid of sourceIds) {
+      const src = this.sources.get(sid);
+      if (src) sources.push(src);
+    }
+
+    return {
+      metadata: meta,
+      constituencies,
+      representatives,
+      chiefMinisters: allEntries.filter((e) => e.roleCategory === "CHIEF_MINISTER"),
+      ministers: allEntries.filter((e) => e.roleCategory === "MINISTER"),
+      assemblyAndOtherTerms: allEntries.filter(
+        (e) => e.roleCategory !== "CHIEF_MINISTER" && e.roleCategory !== "MINISTER"
+      ),
+      historicalTerms: allEntries.filter((e) => e.isHistorical),
+      sources,
+    };
   }
 
   /**
@@ -1447,6 +1648,48 @@ export class CivicDataRepository {
       return this.auditEvents.filter((e) => e.entityId === entityId);
     }
     return [...this.auditEvents].reverse();
+  }
+
+  /**
+   * Production Observability & Data-Quality Integrity Metrics (TEST_PLAN.md §5 & PRD §11)
+   */
+  public getProvenanceAndIntegrityStats(): {
+    politiciansCount: number;
+    uniqueSlugsCount: number;
+    sourcesCount: number;
+    claimsTotal: number;
+    claimsVerified: number;
+    claimsWithValidSource: number;
+    provenanceCoveragePercent: number;
+    hasNegativeDeclaredAssets: boolean;
+    snapshotsCount: number;
+    auditEventsCount: number;
+  } {
+    const claimsList = Array.from(this.claims.values());
+    const claimsVerified = claimsList.filter((c) => c.verificationStatus === "VERIFIED").length;
+    const claimsWithValidSource = claimsList.filter((c) => this.sources.has(c.sourceId)).length;
+    const provenanceCoveragePercent =
+      claimsList.length > 0
+        ? Number(((claimsWithValidSource / claimsList.length) * 100).toFixed(2))
+        : 100;
+
+    const uniqueSlugs = new Set(Array.from(this.politicians.values()).map((p) => p.slug));
+    const hasNegativeDeclaredAssets = Array.from(this.affidavits.values()).some(
+      (a) => a.declaredAssets !== null && a.declaredAssets !== undefined && Number(a.declaredAssets) < 0
+    );
+
+    return {
+      politiciansCount: this.politicians.size,
+      uniqueSlugsCount: uniqueSlugs.size,
+      sourcesCount: this.sources.size,
+      claimsTotal: claimsList.length,
+      claimsVerified,
+      claimsWithValidSource,
+      provenanceCoveragePercent,
+      hasNegativeDeclaredAssets,
+      snapshotsCount: this.rawSnapshots.size,
+      auditEventsCount: this.auditEvents.length,
+    };
   }
 }
 

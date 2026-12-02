@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { extractRequestId } from "@/lib/api/request";
 import { civicRepo } from "@/lib/db/repository";
+import { OfficeRoleCategory } from "@/lib/modules/state-coverage";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,10 @@ export async function GET(request: NextRequest) {
     const house = searchParams.get("house") || undefined;
     const constituency = searchParams.get("constituency") || undefined;
     const office = searchParams.get("office") || undefined;
+    const roleCategory = (searchParams.get("roleCategory") || undefined) as
+      | OfficeRoleCategory
+      | "HISTORICAL"
+      | undefined;
     const limit = searchParams.get("limit") ? parseInt(searchParams.get("limit")!, 10) : 20;
     const cursor = searchParams.get("cursor") || undefined;
 
@@ -26,6 +31,7 @@ export async function GET(request: NextRequest) {
       house,
       constituency,
       office,
+      roleCategory,
       limit,
       cursor,
     });

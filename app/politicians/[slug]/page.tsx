@@ -167,11 +167,22 @@ export default async function PoliticianProfilePage({ params }: ProfilePageProps
                         />
                       )}
                       <div className="relative flex items-start space-x-3">
-                        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-navy-900 text-white">
-                          <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                        <div className={`flex h-6 w-6 items-center justify-center rounded-full text-white ${term.isHistorical ? "bg-slate-400" : "bg-navy-900"}`}>
+                          <span className={`h-2 w-2 rounded-full ${term.isHistorical ? "bg-slate-100" : "bg-emerald-400"}`} />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-bold text-navy-900">{term.officeName}</p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="text-sm font-bold text-navy-900">{term.officeName}</p>
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                                term.isHistorical
+                                  ? "bg-slate-100 text-slate-600"
+                                  : "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                              }`}
+                            >
+                              {term.isHistorical ? "Historical" : "Current"}
+                            </span>
+                          </div>
                           <p className="text-xs text-slate-500 mt-0.5">
                             {term.startDate} – {term.endDate || "Present"}
                           </p>

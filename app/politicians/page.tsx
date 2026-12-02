@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { civicRepo } from "@/lib/db/repository";
-import { Search, ShieldCheck, Clock, MapPin, Building2, User, ChevronRight } from "lucide-react";
+import { OfficeRoleCategory } from "@/lib/modules/state-coverage";
+import { Search, ShieldCheck, Clock, MapPin, Building2, User, ChevronRight, Landmark } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -12,12 +13,22 @@ interface PoliticiansPageProps {
     house?: string;
     constituency?: string;
     office?: string;
+    roleCategory?: string;
   }>;
 }
 
 export default async function PoliticiansPage({ searchParams }: PoliticiansPageProps) {
-  const { q, state, party, house, constituency, office } = await searchParams;
-  const result = civicRepo.searchPoliticians({ q, state, party, house, constituency, office, limit: 50 });
+  const { q, state, party, house, constituency, office, roleCategory } = await searchParams;
+  const result = civicRepo.searchPoliticians({
+    q,
+    state,
+    party,
+    house,
+    constituency,
+    office,
+    roleCategory: roleCategory as OfficeRoleCategory | "HISTORICAL" | undefined,
+    limit: 50,
+  });
   const states = civicRepo.getAllStates();
   const parties = civicRepo.getAllParties();
   const constituencies = civicRepo.getAllConstituencies();
@@ -26,14 +37,23 @@ export default async function PoliticiansPage({ searchParams }: PoliticiansPageP
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       {/* Page Header */}
-      <div className="border-b border-slate-200 pb-6">
-        <h1 className="text-3xl font-extrabold tracking-tight text-navy-900">
-          Public Representatives Directory
-        </h1>
-        <p className="mt-2 text-sm text-slate-600 max-w-2xl">
-          Browse verified Indian political leaders with source-backed records from the Election Commission of India,
-          Digital Sansad, and official state legislatures.
-        </p>
+      <div className="border-b border-slate-200 pb-6 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-extrabold tracking-tight text-navy-900">
+            Public Representatives Directory
+          </h1>
+          <p className="mt-2 text-sm text-slate-600 max-w-2xl">
+            Browse verified Indian political leaders with source-backed records from the Election Commission of India,
+            Digital Sansad, and official state legislatures.
+          </p>
+        </div>
+        <Link
+          href="/states"
+          className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-navy-900 shadow-sm hover:bg-slate-50 transition"
+        >
+          <Landmark className="h-4 w-4 text-emerald-600" />
+          <span>Explore State Assemblies &amp; CMs</span>
+        </Link>
       </div>
 
       {/* Filter & Search Bar */}
@@ -145,17 +165,37 @@ export default async function PoliticiansPage({ searchParams }: PoliticiansPageP
               <option value="">All Houses</option>
               <option value="Lok Sabha">Lok Sabha</option>
               <option value="Delhi Legislative Assembly">Delhi Legislative Assembly</option>
+              <option value="Gujarat Legislative Assembly">Gujarat Legislative Assembly</option>
             </select>
           </div>
 
-          <div className="flex items-end gap-2 lg:col-span-2">
+          <div>
+            <label htmlFor="roleCategory" className="block text-xs font-semibold uppercase tracking-wider text-slate-600">
+              Role / Term Scope
+            </label>
+            <select
+              id="roleCategory"
+              name="roleCategory"
+              defaultValue={roleCategory || ""}
+              className="mt-1 w-full rounded-md border border-slate-300 py-2 px-3 text-sm text-slate-900 focus:border-navy-700 focus:outline-none focus:ring-1 focus:ring-navy-700 bg-white"
+            >
+              <option value="">All Roles</option>
+              <option value="CHIEF_MINISTER">Chief Ministers (Current / Past)</option>
+              <option value="MINISTER">Cabinet / State Ministers</option>
+              <option value="STATE_ASSEMBLY">State Assemblies (MLAs)</option>
+              <option value="UNION_PARLIAMENT">Parliament (MPs)</option>
+              <option value="HISTORICAL">With Historical Records</option>
+            </select>
+          </div>
+
+          <div className="flex items-end gap-2">
             <button
               type="submit"
               className="flex-1 rounded-md bg-navy-900 py-2 px-4 text-sm font-semibold text-white shadow-sm hover:bg-navy-800 focus:outline-none focus:ring-2 focus:ring-navy-700 transition"
             >
               Filter Records
             </button>
-            {(q || state || party || house || constituency || office) && (
+            {(q || state || party || house || constituency || office || roleCategory) && (
               <Link
                 href="/politicians"
                 className="rounded-md border border-slate-300 bg-white py-2 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
